@@ -16,6 +16,14 @@ from app.models import (
     Company,
     Customer,
     DailyAnalyticsSnapshot,
+    DigitalAsset,
+    DigitalCampaign,
+    DigitalApproval,
+    DigitalTeamAssignment,
+    DigitalContentItem,
+    DigitalMetricObservation,
+    DigitalReview,
+    DigitalWebsite,
     Department,
     Permission,
     ProfileMembership,
@@ -65,6 +73,14 @@ def test_context():
         CeoAuditLog.__table__,
         RateLimitEntry.__table__,
         ActivityLog.__table__,
+        DigitalAsset.__table__,
+        DigitalTeamAssignment.__table__,
+        DigitalCampaign.__table__,
+        DigitalContentItem.__table__,
+        DigitalMetricObservation.__table__,
+        DigitalReview.__table__,
+        DigitalWebsite.__table__,
+        DigitalApproval.__table__,
     ]
     Base.metadata.create_all(engine, tables=tables)
     session = Session(engine, expire_on_commit=False)
@@ -403,6 +419,83 @@ def test_company_digital_reach_persists_and_is_audited(test_context):
     audit = client.get(f"/api/super-ceo/companies/{company_id}/audit", params={"action": "company.digital_reach.updated"})
     assert audit.status_code == 200
     assert audit.json()["data"]["total"] == 1
+
+
+def test_normalized_digital_account_crud_and_company_tenant_isolation(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Reach One").json()["data"]["company"]["id"]
+    other_id = create_company(client, name="Reach Two").json()["data"]["company"]["id"]
+
+    created = client.post(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/accounts",
+        json={"data": {
+            "category": "Social",
+            "platform": "Instagram",
+            "name": "@reach-one",
+            "official_url": "https://instagram.com/reach-one",
+            "status": "not_connected",
+        }},
+    )
+    assert created.status_code == 200
+    account_id = created.json()["data"]["account"]["id"]
+
+    listed = client.get(f"/api/super-ceo/companies/{company_id}/digital-reach/accounts")
+    assert listed.status_code == 200
+    assert listed.json()["data"]["total"] == 1
+    assert listed.json()["data"]["accounts"][0]["credential_ref"] is None
+
+    wrong_scope = client.put(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/accounts/{account_id}",
+        json={"data": {"company_id": other_id, "status": "connected"}},
+    )
+    assert wrong_scope.status_code == 200
+    account = db.query(DigitalAsset).filter(DigitalAsset.id == account_id).one()
+    assert account.company_id == company_id
+
+    removed = client.delete(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/accounts/{account_id}"
+    )
+    assert removed.status_code == 200
+    assert db.query(DigitalAsset).filter(DigitalAsset.id == account_id).first() is None
+
+
+def test_campaign_decimal_persistence_and_approval_decision(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Decimal Reach").json()["data"]["company"]["id"]
+
+    campaign = client.post(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/campaigns",
+        json={"data": {
+            "name": "Launch",
+            "objective": "Acquisition",
+            "channel": "Google Ads",
+            "budget_amount": "125000.75",
+            "actual_spend": "0",
+            "attributable_revenue": "0",
+        }},
+    )
+    assert campaign.status_code == 200
+    campaign_id = campaign.json()["data"]["campaign"]["id"]
+    row = db.query(DigitalCampaign).filter(DigitalCampaign.id == campaign_id).one()
+    assert str(row.budget_amount) == "125000.75"
+
+    approval = client.post(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/approvals",
+        json={"data": {
+            "entity_type": "campaign",
+            "entity_id": campaign_id,
+            "action": "launch",
+        }},
+    )
+    assert approval.status_code == 200
+    approval_id = approval.json()["data"]["approval"]["id"]
+
+    decision = client.post(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/approvals/{approval_id}/decision",
+        json={"data": {"status": "approved", "decision_reason": "Budget verified"}},
+    )
+    assert decision.status_code == 200
+    assert db.query(DigitalApproval).filter(DigitalApproval.id == approval_id).one().status == "approved"
 
 
 def test_create_company_ceo_bcrypt_hash_role_and_force_change(test_context):

@@ -261,6 +261,8 @@ export default function CompanyDetailPage() {
   const [digitalLoading, setDigitalLoading] = useState(false);
   const [digitalSaving, setDigitalSaving] = useState(false);
   const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+  const [digitalRecords, setDigitalRecords] = useState({});
+  const [recordDraft, setRecordDraft] = useState('{}');
   const ceo = company?.ceo;
   const auditPageCount = Math.max(1, Math.ceil(auditTotal / 20));
 
@@ -321,11 +323,25 @@ export default function CompanyDetailPage() {
     if (activeTab !== 'digital' || !Number.isInteger(id) || id < 1) return;
     let cancelled = false;
     setDigitalLoading(true);
-    companyManagementApi.digitalReach(id)
-      .then((response) => {
-        if (!cancelled) setDigitalReach({ accounts: [], properties: [], team: [], campaigns: [], content: [], analytics: [], budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [], ...(response.data.digital_reach || {}) });
-      })
-      .catch((requestError) => toast.error(apiErrorMessage(requestError, 'Unable to load Digital Reach data.')))
+    Promise.allSettled([
+      companyManagementApi.digitalReach(id),
+      companyManagementApi.digitalReachAccounts(id),
+      ...['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'].map((section) =>
+        companyManagementApi.digitalReachSection(id, section),
+      ),
+    ]).then((results) => {
+      if (cancelled) return;
+      const legacy = results[0].status === 'fulfilled' ? results[0].value.data.digital_reach || {} : {};
+      const accounts = results[1].status === 'fulfilled' ? results[1].value.data.accounts || [] : [];
+      setDigitalReach({ accounts: [], properties: [], team: [], campaigns: [], content: [], analytics: [], budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [], ...legacy, accounts });
+      const sections = ['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'];
+      const records = {};
+      sections.forEach((section, index) => {
+        const result = results[index + 2];
+        records[section] = result.status === 'fulfilled' ? (result.value.data[section] || []) : [];
+      });
+      setDigitalRecords(records);
+    }).catch((requestError) => toast.error(apiErrorMessage(requestError, 'Unable to load Digital Reach data.')))
       .finally(() => { if (!cancelled) setDigitalLoading(false); });
     return () => { cancelled = true; };
   }, [activeTab, id]);
@@ -350,24 +366,66 @@ export default function CompanyDetailPage() {
       toast.error('Platform and account name are required.');
       return;
     }
-    const nextReach = {
-      ...digitalReach,
-      accounts: [
-        ...(Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []),
-        { ...accountDraft, id: `${Date.now()}`, platform: accountDraft.platform.trim(), name: accountDraft.name.trim(), url: accountDraft.url.trim() },
-      ],
-    };
-    await saveDigitalReach(nextReach);
-    setAccountDraft({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.createDigitalReachAccount(id, {
+        category: accountDraft.category,
+        platform: accountDraft.platform.trim(),
+        name: accountDraft.name.trim(),
+        official_url: accountDraft.url.trim() || null,
+        status: accountDraft.status,
+      });
+      const response = await companyManagementApi.digitalReachAccounts(id);
+      setDigitalReach((current) => ({ ...current, accounts: response.data.accounts || [] }));
+      toast.success('Digital account registered');
+      await loadAudit();
+      setAccountDraft({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to register this digital account.'));
+    } finally {
+      setDigitalSaving(false);
+    }
   };
 
   const removeDigitalAccount = async (accountId) => {
     if (!window.confirm('Remove this digital account from the registry?')) return;
-    const nextReach = {
-      ...digitalReach,
-      accounts: (Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []).filter((account) => account.id !== accountId),
-    };
-    await saveDigitalReach(nextReach);
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.deleteDigitalReachAccount(id, accountId);
+      setDigitalReach((current) => ({ ...current, accounts: (current.accounts || []).filter((account) => account.id !== accountId) }));
+      toast.success('Digital account removed');
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to remove this digital account.'));
+    } finally {
+      setDigitalSaving(false);
+    }
+  };
+
+  const addDigitalRecord = async (event) => {
+    event.preventDefault();
+    if (!['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'].includes(digitalSection)) return;
+    let data;
+    try {
+      data = JSON.parse(recordDraft);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Record must be an object');
+    } catch (requestError) {
+      toast.error(requestError instanceof Error ? requestError.message : 'Enter valid JSON.');
+      return;
+    }
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.createDigitalReachSection(id, digitalSection, data);
+      const response = await companyManagementApi.digitalReachSection(id, digitalSection);
+      setDigitalRecords((current) => ({ ...current, [digitalSection]: response.data[digitalSection] || [] }));
+      setRecordDraft('{}');
+      toast.success(`${DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} record saved`);
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to save this Digital Reach record.'));
+    } finally {
+      setDigitalSaving(false);
+    }
   };
 
   const handleCeoSubmit = async (event) => {
@@ -719,7 +777,7 @@ export default function CompanyDetailPage() {
                           <div><strong>{account.name}</strong><span>{account.platform} · {account.category}</span></div>
                           <div><small>{account.brand || 'Company-wide'}</small><small>{account.owner || 'Owner not assigned'}</small></div>
                           <span className={`digital-status status-${account.status}`}>{account.status.replace(/_/g, ' ')}</span>
-                          {account.url && <a href={isHttpUrl(account.url) ? account.url : '#'} target="_blank" rel="noreferrer">Open</a>}
+                          {(account.official_url || account.url) && <a href={isHttpUrl(account.official_url || account.url) ? (account.official_url || account.url) : '#'} target="_blank" rel="noreferrer">Open</a>}
                           <button className="ghost-button compact" type="button" onClick={() => removeDigitalAccount(account.id)} disabled={digitalSaving}>Remove</button>
                         </article>
                       )) : <EmptyState title="No digital accounts registered" description="Add the Company website, social accounts, analytics, commerce and support assets here." />}
@@ -731,11 +789,24 @@ export default function CompanyDetailPage() {
                     <SectionHeader eyebrow="Digital command center" title={DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} />
                     <div className="digital-section-placeholder">
                       <OrbitIcon size={28} />
-                      <div><strong>Operational workspace ready</strong><p>Add verified source records and governed workflows in this section. No placeholder metrics or unverified results are displayed.</p></div>
+                      <div><strong>Operational workspace</strong><p>Records are persisted in normalized tables. External provider data is only accepted after a verified source or authorized manual import.</p></div>
                     </div>
-                    {(Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : []).length > 0 ? (
-                      <pre className="digital-record-preview">{JSON.stringify(digitalReach[digitalSection], null, 2)}</pre>
-                    ) : <EmptyState title="No records yet" description="This workspace becomes available as authorized operational data is recorded." />}
+                    {['properties', 'budget', 'seo', 'competitors', 'strategy'].includes(digitalSection) ? (
+                      <>
+                        <pre className="digital-record-preview">{JSON.stringify(digitalReach[digitalSection] || [], null, 2)}</pre>
+                        <p className="digital-reach-empty-note">This section retains backward-compatible Company metadata until its dedicated normalized record workflow is published.</p>
+                      </>
+                    ) : (
+                      <>
+                        <form className="digital-record-form" onSubmit={addDigitalRecord}>
+                          <label><span>Record JSON</span><textarea value={recordDraft} onChange={(event) => setRecordDraft(event.target.value)} rows={7} /></label>
+                          <button className="primary-button" type="submit" disabled={digitalSaving}>Save record</button>
+                        </form>
+                        {(Array.isArray(digitalRecords[digitalSection]) ? digitalRecords[digitalSection] : []).length > 0 ? (
+                          <pre className="digital-record-preview">{JSON.stringify(digitalRecords[digitalSection], null, 2)}</pre>
+                        ) : <EmptyState title="No records yet" description="Create the first authorized record for this operational section." />}
+                      </>
+                    )}
                   </section>
                 )}
               </>

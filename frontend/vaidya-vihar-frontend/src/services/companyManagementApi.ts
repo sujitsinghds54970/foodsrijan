@@ -128,6 +128,11 @@ export interface DigitalReachData {
   [key: string]: unknown;
 }
 
+export interface DigitalReachRecord {
+  id?: number;
+  [key: string]: unknown;
+}
+
 interface MetricsData {
   metrics: {
     branches: number;
@@ -208,6 +213,25 @@ export const companyManagementApi = {
 
   updateDigitalReach: async (companyId: number, data: DigitalReachData) =>
     (await api.put<ApiEnvelope<{ digital_reach: DigitalReachData }>>(`${companiesPath}/${companyId}/digital-reach`, { data })).data,
+
+  digitalReachAccounts: async (companyId: number) =>
+    (await api.get<ApiEnvelope<{ accounts: DigitalReachRecord[]; total: number }>>(`${companiesPath}/${companyId}/digital-reach/accounts`)).data,
+  createDigitalReachAccount: async (companyId: number, data: DigitalReachRecord) =>
+    (await api.post<ApiEnvelope<{ account: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/accounts`, { data })).data,
+  deleteDigitalReachAccount: async (companyId: number, accountId: number) =>
+    (await api.delete<ApiEnvelope<{ deleted: boolean }>>(`${companiesPath}/${companyId}/digital-reach/accounts/${accountId}`)).data,
+  digitalReachSection: async (companyId: number, section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals') =>
+    (await api.get<ApiEnvelope<Record<string, DigitalReachRecord[] & { total?: number }>>>(`${companiesPath}/${companyId}/digital-reach/${section}`)).data,
+  createDigitalReachSection: async (
+    companyId: number,
+    section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals',
+    data: DigitalReachRecord,
+  ) =>
+    (await api.post<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/${section}`, { data })).data,
+  publishDigitalWebsite: async (companyId: number, websiteId: number) =>
+    (await api.post<ApiEnvelope<{ website: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/websites/${websiteId}/publish`, {})).data,
+  decideDigitalApproval: async (companyId: number, approvalId: number, data: { status: 'approved' | 'rejected' | 'cancelled'; decision_reason?: string }) =>
+    (await api.post<ApiEnvelope<{ approval: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/approvals/${approvalId}/decision`, { data })).data,
 };
 
 export const apiErrorMessage = (error: unknown, fallback: string): string => {

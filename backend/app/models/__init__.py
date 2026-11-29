@@ -24,27 +24,18 @@ from app.models.payroll import (
     PayrollRun,
     PayrollRunStatus,
     PayrollTransaction,
+    Payslip,
+    PayslipDeduction,
+    PayslipEarning,
     ReimbursementClaim,
     ReimbursementStatus,
     SalaryGrade,
+    SalaryStructure,
     StaffSalaryConfig,
     StaffTaxDeclaration,
+    StatutoryRule,
 )
 from app.models.customer import CustomerProfile, FamilyMember
-from app.models.patient_b2c import (
-    DigitalConsent,
-    FollowUpReminder,
-    HealthScore,
-    HealthGoal,
-    HealthTrend,
-    LoyaltyReward,
-    CustomerB2CAppointment,
-    CustomerB2CAuditLog,
-    Referral,
-    OrderSummary,
-    MenuItemCatalog,
-)
-from app.models.patient_phase4 import EmergencyAlert, CustomerVaultDocument, SecondOpinionRequest, WearableSync
 from app.models.payment import Invoice, InvoiceItem, Payment
 from app.models.lab_result import LabResult
 from app.models.appointment import Appointment
@@ -58,6 +49,48 @@ from app.models.company_structure import Company, Brand, Department, Role, Permi
 from app.models.authority import ProfileMembership, ProfileType, RoleAssignment
 from app.models.themes import Theme, ThemeAssignment, ThemeVersion
 from app.models.auth_security import LoginAttempt
+from app.models.webauthn import WebAuthnChallenge, WebAuthnCredential
+from app.models.training import (
+    Assessment,
+    AssessmentResult,
+    Badge,
+    Certification,
+    CompetencyFramework,
+    Course,
+    CourseCompetency,
+    CourseModule,
+    EmployeeCompetency,
+    ProgramCourse,
+    TrainingAssignment,
+    TrainingAutomationRule,
+    TrainingCategory,
+    TrainingProgram,
+    TrainingProgress,
+    TrainingSession,
+    UserBadge,
+)
+from app.models.performance import (
+    CoachingAlert,
+    CoachingRecord,
+    DailyPerformanceSnapshot,
+    EmployeeGoal,
+    EmployeeScorecard,
+    GuestFeedback,
+    PeerFeedback,
+    PerformanceCycle,
+    RecognitionRecord,
+    RoleKPI,
+)
+from app.models.digital_reach import (
+    DigitalApproval,
+    DigitalAsset,
+    DigitalCampaign,
+    DigitalContentItem,
+    DigitalMetricObservation,
+    DigitalReview,
+    DigitalTeamAssignment,
+    DigitalWebsite,
+)
 import json
 from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, ForeignKey, Text, Float, DECIMAL, JSON, Index, text
 from sqlalchemy.orm import relationship
@@ -276,6 +309,7 @@ class User(Base):
     manager_bank_name = Column(String(255), nullable=True)
     is_staff = Column(Boolean, default=False, nullable=False, server_default=text("0"))
     staff_role = Column(String(40), nullable=True)
+    xp_points = Column(Integer, nullable=False, default=0, server_default="0")
     employee_code = Column(String(40), nullable=True)
     manager_id = Column(Integer, ForeignKey("users.id", name="fk_users_manager_id_users"), nullable=True)
     staff_assigned_at = Column(DateTime, nullable=True)

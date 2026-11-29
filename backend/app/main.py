@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, Request, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,6 +11,8 @@ from datetime import datetime
 
 # Import your existing routers and components
 from app.routes.auth_routes import router as auth_router
+from app.routes.auth_webauthn import router as auth_webauthn_router
+from app.routes.user_credentials import router as user_credentials_router
 from app.routes.auth_otp import router as auth_otp_router
 from app.routes.patient_management import router as patient_router
 from app.routes.inventory_management import router as inventory_router
@@ -20,7 +22,6 @@ from app.routes.daily_entry import router as daily_entry_router
 from app.routes.branch_management import router as branch_router
 from app.routes.appointment import router as appointment_router
 from app.routes.invoice import router as invoice_router
-from app.routes.lab_result import router as lab_result_router
 from app.routes.legacy_compat import router as legacy_compat_router
 from app.routes.assets import router as assets_router
 from app.routes.activity_logs import router as activity_logs_router
@@ -30,12 +31,7 @@ from app.routes.payment_routes import router as payment_router
 from app.routes.accounting_routes import router as accounting_router
 from app.routes.hr_routes import router as hr_router
 from app.routes.branch_lis import router as branch_lis_router
-from app.routes.patient_portal_routes import router as patient_portal_router
-from app.routes.doctor_portal_routes import router as doctor_portal_router
-from app.routes.doctor_portal_api import router as doctor_portal_api_router
-from app.routes.ai_routes import router as ai_router
 from app.routes.staff_crm import router as staff_router
-from app.routes.report_distribution import router as report_dist_router
 from app.routes.dailyentry_demo import router as dailyentry_demo_router
 from app.routes.daily_entry_module import router as daily_entry_module_router
 from app.routes.inventory import router as inventory_v2_router
@@ -46,12 +42,10 @@ from app.routes.director import director_profile_router
 from app.routes.staff_api import leave_router as staff_leave_router
 from app.routes.staff_api import staff_router as staff_api_router
 from app.routes.accounts import router as accounts_router
-from app.routes.patient_portal import router as patient_portal_v2_router
-from app.routes.patient_b2c_phase1 import router as patient_b2c_phase1_router
-from app.routes.patient.phase4 import router as patient_phase4_router
 from app.routes.overview import router as overview_router
 from app.routes.staff import router as staff_profile_router
 from app.routes.payroll import router as payroll_router
+from app.routes.payroll.modern_payroll import router as modern_payroll_router
 from app.routes.branch_payroll import router as branch_payroll_router
 from app.routes.branch_notifications import router as branch_notifications_router
 from app.routes.tasks import router as tasks_router
@@ -65,17 +59,22 @@ from app.routes.super_ceo.themes import router as super_ceo_themes_router, stati
 from app.routes.super_ceo.companies import router as super_ceo_companies_router
 from app.routes.super_ceo.profile import router as super_ceo_profile_router
 from app.routes.super_ceo.parent_company import router as super_ceo_parent_company_router
+from app.routes.super_ceo.digital_reach import router as super_ceo_digital_reach_router
 from app.routes.uploads import router as uploads_router
 from app.routes.company_ceo import router as company_ceo_router
 from app.routes.company_ceo.outlets import router as company_ceo_outlets_router
+from app.routes.company_ceo.settings import router as company_ceo_settings_router
 from app.routes.manager import router as manager_router
 from app.routes.attendance import router as managed_attendance_router
+from app.routes.workforce import router as workforce_router
+from app.routes.training import router as training_router
+from app.routes.performance import router as performance_router
 from app.routes.branch_payments import (
     router as branch_payments_router,
     start_branch_payment_scheduler,
     stop_branch_payment_scheduler,
 )
-from app.utils.auth_system import require_role, auth_guard, SECRET_KEY, ALGORITHM, validate_company_access
+from app.utils.auth_system import auth_guard, SECRET_KEY, ALGORITHM, validate_company_access
 from app.services.authority_integrity import check_canonical_super_ceo_integrity
 from app.services.token_revocation import is_token_revoked
 from app.services.websocket_service import (
@@ -84,9 +83,9 @@ from app.services.websocket_service import (
     theme_updates_endpoint,
     websocket_endpoint,
 )
-from app.database import Base, SessionLocal, engine, test_connection
+from app.database import SessionLocal, test_connection
 from app.models import ProfileType, User, UserCompany
-from app.models.company_structure import ensure_food_erp_seed_data, ensure_sqlite_schema_compatibility
+from app.models.company_structure import ensure_food_erp_seed_data
 from app.models.patient_entry import CustomerEntry
 from app.models.daily_entry_module import DailyEntryModule
 from app.models.lab_test import LabMenuItem
@@ -341,6 +340,8 @@ app.add_middleware(
 
 # Include routers - Existing
 app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(auth_webauthn_router, prefix="/api/auth")
+app.include_router(user_credentials_router, prefix="/api")
 app.include_router(auth_otp_router, tags=["OTP Authentication"])
 # IMPORTANT: daily_entry_module_router MUST be registered before patient_router
 # to ensure /api/daily-entries/grid is matched before /api/daily-entries/{entry_id}
@@ -350,6 +351,9 @@ app.include_router(patient_router, prefix="/api", tags=["Customers"])
 # This prevents 'me' from being treated as a dynamic path parameter.
 app.include_router(staff_profile_router, prefix="/api", tags=["Staff Self Service"])
 app.include_router(managed_attendance_router, prefix="/api")
+app.include_router(workforce_router, prefix="/api")
+app.include_router(training_router, prefix="/api")
+app.include_router(performance_router, prefix="/api")
 app.include_router(staff_api_router, prefix="/api", tags=["Staff"])
 app.include_router(staff_leave_router, prefix="/api", tags=["Staff Leave"])
 app.include_router(inventory_router, prefix="/api/inventory", tags=["Inventory"])
@@ -361,7 +365,6 @@ app.include_router(assets_router, prefix="/api", tags=["Assets"])
 app.include_router(activity_logs_router, prefix="/api", tags=["Audit Logs"])
 app.include_router(appointment_router, prefix="", tags=["Appointments"])
 app.include_router(invoice_router, prefix="", tags=["Invoices"])
-app.include_router(lab_result_router, prefix="", tags=["Lab Results"])
 app.include_router(legacy_compat_router, prefix="", tags=["Legacy Compatibility"])
 
 # New Feature Routers
@@ -369,12 +372,7 @@ app.include_router(payment_router, prefix="/api/payments", tags=["Payments"])
 app.include_router(accounting_router, prefix="/api/accounting", tags=["Accounting"])
 app.include_router(hr_router, prefix="/api/hr", tags=["HR & Payroll"])
 app.include_router(branch_lis_router, tags=["Branch LIS"])
-app.include_router(patient_portal_router, prefix="/api/patient-portal", tags=["Customer Portal"])
-app.include_router(doctor_portal_router, prefix="/api/doctor-portal", tags=["Staff Portal"], dependencies=[Depends(require_role(["doctor"]))])
-app.include_router(doctor_portal_api_router, prefix="/api/doctor", tags=["Staff Portal API"])
-app.include_router(ai_router, prefix="/api/ai", tags=["AI Features"])
 app.include_router(staff_router, tags=["Staff Management CRM"])
-app.include_router(report_dist_router, prefix="/api/orders", tags=["Order Distribution"])
 app.include_router(dailyentry_demo_router, tags=["Daily Entry Demo"])
 app.include_router(branch_bank_router, prefix="/api/branches", tags=["Branch Bank Details"])
 app.include_router(file_serving_router, prefix="/api", tags=["File Serving"])
@@ -382,11 +380,9 @@ app.include_router(director_staff_router, prefix="/api/director", tags=["Directo
 app.include_router(director_profile_router, prefix="/api/director-v2", tags=["Director Management V2"])
 app.include_router(inventory_v2_router, tags=["Inventory V2"])
 app.include_router(accounts_router, tags=["Accounts & Finance"])
-app.include_router(patient_b2c_phase1_router, tags=["Customer B2C Phase 1"])
-app.include_router(patient_phase4_router, tags=["Customer Phase 4"])
-app.include_router(patient_portal_v2_router, tags=["Customer Portal V2"])
 app.include_router(overview_router, prefix="/api/overview", tags=["Overview Dashboard"])
 app.include_router(payroll_router, prefix="/api", tags=["Payroll Management"])
+app.include_router(modern_payroll_router, prefix="/api")
 app.include_router(branch_payroll_router, prefix="/api/branch/payroll", tags=["Branch Payroll Command Center"])
 app.include_router(branch_notifications_router, prefix="/api", tags=["Branch Notifications"])
 app.include_router(tasks_router, prefix="/api", tags=["Task Management"])
@@ -396,9 +392,11 @@ app.include_router(search_router, tags=["Search/Autocomplete"])
 app.include_router(super_ceo_companies_router, prefix="/api")
 app.include_router(super_ceo_profile_router, prefix="/api")
 app.include_router(super_ceo_parent_company_router, prefix="/api")
+app.include_router(super_ceo_digital_reach_router, prefix="/api")
 app.include_router(uploads_router, prefix="/api")
 app.include_router(company_ceo_router, prefix="/api")
 app.include_router(company_ceo_outlets_router, prefix="/api")
+app.include_router(company_ceo_settings_router, prefix="/api")
 app.include_router(manager_router, prefix="/api")
 app.include_router(super_admin_router, prefix="/api/super-ceo", tags=["Super CEO"])
 app.include_router(super_admin_router, prefix="/api/super-admin", tags=["Legacy Super Admin Compatibility"])
@@ -413,23 +411,23 @@ app.include_router(super_ceo_derived_router, prefix="/api")
 
 @app.on_event("startup")
 async def initialize_app_runtime():
-    # Ensure the SQLite schema exists before any login or API request touches it.
-    db = SessionLocal()
-    try:
-        ensure_sqlite_schema_compatibility(db)
-    finally:
-        db.close()
-    Base.metadata.create_all(bind=engine)
+    if not test_connection():
+        raise RuntimeError("PostgreSQL is unavailable; refusing to start the application.")
 
     db = SessionLocal()
     try:
         company = ensure_food_erp_seed_data(db)
 
         if not db.query(User).filter(User.username == "sujitep").first():
+            initial_password = os.getenv("INITIAL_SUPER_CEO_PASSWORD")
+            if not initial_password:
+                raise RuntimeError(
+                    "INITIAL_SUPER_CEO_PASSWORD is required to create the initial Super CEO account."
+                )
             default_admin = User(
                 username="sujitep",
                 email="sujit@foodsrijan.com",
-                hashed_password=auth_guard.hash_password("#sujitep54970"),
+                hashed_password=auth_guard.hash_password(initial_password),
                 role="super_ceo",
                 company_id=company.id,
                 current_company_id=company.id,
@@ -446,25 +444,11 @@ async def initialize_app_runtime():
             db.add(UserCompany(user_id=default_admin.id, company_id=company.id, is_active=True))
             db.commit()
             print("[BOOTSTRAP] Seeded default Super CEO user: sujitep")
-        else:
-            default_admin = db.query(User).filter(User.username == "sujitep").first()
-            default_admin.email = "sujit@foodsrijan.com"
-            default_admin.is_super_admin = True
-            default_admin.is_super_ceo = True
-            default_admin.role = "super_ceo"
-            default_admin.hashed_password = auth_guard.hash_password("#sujitep54970")
-            if default_admin.company_id is None:
-                default_admin.company_id = company.id
-            if default_admin.current_company_id is None:
-                default_admin.current_company_id = company.id
-            if not db.query(UserCompany).filter(UserCompany.user_id == default_admin.id, UserCompany.company_id == company.id).first():
-                db.add(UserCompany(user_id=default_admin.id, company_id=company.id, is_active=True))
-            db.commit()
 
         check_canonical_super_ceo_integrity(db)
     except Exception as exc:
         db.rollback()
-        print(f"[BOOTSTRAP] Failed to seed default admin user: {exc}")
+        raise RuntimeError("PostgreSQL startup initialization failed.") from exc
     finally:
         db.close()
 
