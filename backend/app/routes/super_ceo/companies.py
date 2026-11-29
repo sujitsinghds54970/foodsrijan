@@ -2,6 +2,7 @@ import os
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -17,6 +18,10 @@ from app.services.login_credentials import login_credentials, update_login_crede
 
 
 router = APIRouter(prefix="/super-ceo/companies", tags=["Super CEO Companies"])
+
+
+class DigitalReachPayload(BaseModel):
+    data: dict[str, Any] = Field(default_factory=dict, max_length=100)
 
 
 def _company_or_404(db: Session, company_id: int, *, include_deleted: bool = False) -> Company:
@@ -86,6 +91,51 @@ def get_company(
 ):
     company = _company_or_404(db, company_id)
     return company_service.company_envelope({"company": _company_detail(db, company)}, company)
+
+
+@router.get("/{company_id}/digital-reach")
+def get_company_digital_reach(
+    company_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    metadata = company.company_metadata or {}
+    return company_service.company_envelope(
+        {"digital_reach": metadata.get("digital_reach", {})},
+        company,
+    )
+
+
+@router.put("/{company_id}/digital-reach")
+def update_company_digital_reach(
+    company_id: int,
+    payload: DigitalReachPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    metadata = dict(company.company_metadata or {})
+    before = metadata.get("digital_reach", {})
+    metadata["digital_reach"] = payload.data
+    company.company_metadata = metadata
+    company_service._audit(
+        db,
+        actor,
+        request,
+        "company.digital_reach.updated",
+        "company",
+        company.id,
+        company.id,
+        {"before": before, "after": payload.data},
+    )
+    db.commit()
+    db.refresh(company)
+    return company_service.company_envelope(
+        {"digital_reach": payload.data},
+        company,
+    )
 
 
 @router.put("/{company_id}")

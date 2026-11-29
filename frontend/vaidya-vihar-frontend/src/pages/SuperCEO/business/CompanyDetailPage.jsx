@@ -96,9 +96,26 @@ const DIGITAL_LINKS = [
   ['Mobile app', 'mobile_app_url', OrbitIcon],
 ];
 
+const DIGITAL_SECTIONS = [
+  ['dashboard', 'Executive Dashboard'],
+  ['accounts', 'Digital Accounts & Assets'],
+  ['properties', 'Website & Digital Properties'],
+  ['team', 'Digital Team & Ownership'],
+  ['campaigns', 'Campaigns & Advertising'],
+  ['content', 'Content Studio & Calendar'],
+  ['analytics', 'Analytics & Performance'],
+  ['budget', 'Budget, Investment & ROI'],
+  ['reviews', 'Reviews & Reputation'],
+  ['seo', 'SEO & Local Discovery'],
+  ['competitors', 'Competitor & Market Intelligence'],
+  ['strategy', 'Growth Strategy & Roadmap'],
+  ['approvals', 'Approvals, Security & Audit'],
+];
+
 const AUDIT_ACTIONS = [
   'company.created',
   'company.updated',
+  'company.digital_reach.updated',
   'company.deleted',
   'company.restored',
   'ceo.assigned',
@@ -239,6 +256,11 @@ export default function CompanyDetailPage() {
   const [ceoForm, setCeoForm] = useState(emptyCeoForm);
   const [ceoSaving, setCeoSaving] = useState(false);
   const [credentials, setCredentials] = useState(null);
+  const [digitalReach, setDigitalReach] = useState({ accounts: [], properties: [], team: [], campaigns: [], content: [], analytics: [], budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [] });
+  const [digitalSection, setDigitalSection] = useState('dashboard');
+  const [digitalLoading, setDigitalLoading] = useState(false);
+  const [digitalSaving, setDigitalSaving] = useState(false);
+  const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
   const ceo = company?.ceo;
   const auditPageCount = Math.max(1, Math.ceil(auditTotal / 20));
 
@@ -295,6 +317,58 @@ export default function CompanyDetailPage() {
 
   useEffect(() => { void loadCompany(); }, [loadCompany]);
   useEffect(() => { void loadAudit(); }, [loadAudit]);
+  useEffect(() => {
+    if (activeTab !== 'digital' || !Number.isInteger(id) || id < 1) return;
+    let cancelled = false;
+    setDigitalLoading(true);
+    companyManagementApi.digitalReach(id)
+      .then((response) => {
+        if (!cancelled) setDigitalReach({ accounts: [], properties: [], team: [], campaigns: [], content: [], analytics: [], budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [], ...(response.data.digital_reach || {}) });
+      })
+      .catch((requestError) => toast.error(apiErrorMessage(requestError, 'Unable to load Digital Reach data.')))
+      .finally(() => { if (!cancelled) setDigitalLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeTab, id]);
+
+  const saveDigitalReach = async (nextReach) => {
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.updateDigitalReach(id, nextReach);
+      setDigitalReach(nextReach);
+      toast.success('Digital Reach settings saved');
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to save Digital Reach settings.'));
+    } finally {
+      setDigitalSaving(false);
+    }
+  };
+
+  const addDigitalAccount = async (event) => {
+    event.preventDefault();
+    if (!accountDraft.platform.trim() || !accountDraft.name.trim()) {
+      toast.error('Platform and account name are required.');
+      return;
+    }
+    const nextReach = {
+      ...digitalReach,
+      accounts: [
+        ...(Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []),
+        { ...accountDraft, id: `${Date.now()}`, platform: accountDraft.platform.trim(), name: accountDraft.name.trim(), url: accountDraft.url.trim() },
+      ],
+    };
+    await saveDigitalReach(nextReach);
+    setAccountDraft({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+  };
+
+  const removeDigitalAccount = async (accountId) => {
+    if (!window.confirm('Remove this digital account from the registry?')) return;
+    const nextReach = {
+      ...digitalReach,
+      accounts: (Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []).filter((account) => account.id !== accountId),
+    };
+    await saveDigitalReach(nextReach);
+  };
 
   const handleCeoSubmit = async (event) => {
     event.preventDefault();
@@ -601,31 +675,72 @@ export default function CompanyDetailPage() {
       )}
 
       {activeTab === 'digital' && (
-        <div className="company-tab-content">
-          <section className="company-digital-grid" aria-label="Company digital channels">
-            {DIGITAL_LINKS.map(([label, key, Icon]) => (
-              company[key] && isHttpUrl(company[key]) ? (
-                <a className="company-digital-card" href={company[key]} target="_blank" rel="noreferrer" key={key}>
-                  <IconBadge tone="teal"><Icon size={20} /></IconBadge><span>{label}</span><small>{company[key]}</small>
-                </a>
-              ) : (
-                <article className="company-digital-card unavailable" key={key}>
-                  <IconBadge tone="neutral"><Icon size={20} /></IconBadge><span>{label}</span><small>Not connected</small>
-                </article>
-              )
+        <div className="company-tab-content digital-reach-layout">
+          <aside className="digital-reach-nav" aria-label="Digital Reach sections">
+            {DIGITAL_SECTIONS.map(([key, label]) => (
+              <button type="button" className={digitalSection === key ? 'active' : ''} key={key} onClick={() => setDigitalSection(key)}>{label}</button>
             ))}
-          </section>
-          <section className="panel company-contact-panel">
-            <SectionHeader eyebrow="Direct channels" title="Support contacts" />
-            <div className="company-contact-links">
-              <a href={company.support_email ? `mailto:${company.support_email}` : undefined} aria-disabled={!company.support_email}>{company.support_email || 'Support email not provided'}</a>
-              <a href={company.support_phone ? `tel:${company.support_phone}` : undefined} aria-disabled={!company.support_phone}>{company.support_phone || 'Support phone not provided'}</a>
-            </div>
-          </section>
-          <section className="panel company-phase-placeholder">
-            <IconBadge tone="violet"><PulseIcon size={22} /></IconBadge>
-            <div><h4>Social media analytics coming in Phase 2</h4><p>Audience growth, engagement, and channel health will appear here.</p></div>
-          </section>
+          </aside>
+          <div className="digital-reach-content">
+            {digitalLoading ? <LoadingSkeleton /> : (
+              <>
+                {digitalSection === 'dashboard' && (
+                  <section className="panel">
+                    <SectionHeader eyebrow="Company digital command" title="Executive Dashboard" />
+                    <div className="digital-reach-kpis">
+                      {[
+                        ['Registered accounts', Array.isArray(digitalReach.accounts) ? digitalReach.accounts.length : 0, 'Account registry'],
+                        ['Connected accounts', Array.isArray(digitalReach.accounts) ? digitalReach.accounts.filter((item) => item.status === 'connected').length : 0, 'Verified status'],
+                        ['Active properties', Array.isArray(digitalReach.properties) ? digitalReach.properties.filter((item) => item.status === 'live').length : 0, 'Live websites/assets'],
+                        ['Open approvals', Array.isArray(digitalReach.approvals) ? digitalReach.approvals.filter((item) => item.status !== 'approved').length : 0, 'Pending governance'],
+                      ].map(([label, value, caption]) => (
+                        <article className="digital-reach-kpi" key={label}><span>{label}</span><strong>{value}</strong><small>{caption}</small></article>
+                      ))}
+                    </div>
+                    <p className="digital-reach-empty-note">Metrics are reported only after a verified source or authorized manual report is added. No integration values are fabricated.</p>
+                  </section>
+                )}
+                {digitalSection === 'accounts' && (
+                  <section className="panel">
+                    <SectionHeader eyebrow="Asset registry" title="Digital Accounts & Assets" />
+                    <form className="digital-account-form" onSubmit={addDigitalAccount}>
+                      <label><span>Category</span><select value={accountDraft.category} onChange={(event) => setAccountDraft((current) => ({ ...current, category: event.target.value }))}><option>Social</option><option>Commerce</option><option>Marketing</option><option>Analytics</option><option>Website</option><option>Support</option><option>Other</option></select></label>
+                      <label><span>Platform</span><input value={accountDraft.platform} onChange={(event) => setAccountDraft((current) => ({ ...current, platform: event.target.value }))} placeholder="Instagram, Google..." /></label>
+                      <label><span>Account name</span><input value={accountDraft.name} onChange={(event) => setAccountDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Brand or account name" /></label>
+                      <label><span>URL / handle</span><input value={accountDraft.url} onChange={(event) => setAccountDraft((current) => ({ ...current, url: event.target.value }))} placeholder="https://... or @handle" /></label>
+                      <label><span>Status</span><select value={accountDraft.status} onChange={(event) => setAccountDraft((current) => ({ ...current, status: event.target.value }))}><option value="not_connected">Not connected</option><option value="connected">Connected</option><option value="data_delayed">Data delayed</option><option value="permission_denied">Permission denied</option><option value="integration_error">Integration error</option><option value="manual">Manual reporting</option></select></label>
+                      <label><span>Brand / scope</span><input value={accountDraft.brand} onChange={(event) => setAccountDraft((current) => ({ ...current, brand: event.target.value }))} placeholder="Company or Brand" /></label>
+                      <label><span>Owner</span><input value={accountDraft.owner} onChange={(event) => setAccountDraft((current) => ({ ...current, owner: event.target.value }))} placeholder="Named owner" /></label>
+                      <button className="primary-button" type="submit" disabled={digitalSaving}>Add account</button>
+                    </form>
+                    <div className="digital-account-list">
+                      {(Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []).length ? digitalReach.accounts.map((account) => (
+                        <article className="digital-account-row" key={account.id}>
+                          <div><strong>{account.name}</strong><span>{account.platform} · {account.category}</span></div>
+                          <div><small>{account.brand || 'Company-wide'}</small><small>{account.owner || 'Owner not assigned'}</small></div>
+                          <span className={`digital-status status-${account.status}`}>{account.status.replace(/_/g, ' ')}</span>
+                          {account.url && <a href={isHttpUrl(account.url) ? account.url : '#'} target="_blank" rel="noreferrer">Open</a>}
+                          <button className="ghost-button compact" type="button" onClick={() => removeDigitalAccount(account.id)} disabled={digitalSaving}>Remove</button>
+                        </article>
+                      )) : <EmptyState title="No digital accounts registered" description="Add the Company website, social accounts, analytics, commerce and support assets here." />}
+                    </div>
+                  </section>
+                )}
+                {digitalSection !== 'dashboard' && digitalSection !== 'accounts' && (
+                  <section className="panel">
+                    <SectionHeader eyebrow="Digital command center" title={DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} />
+                    <div className="digital-section-placeholder">
+                      <OrbitIcon size={28} />
+                      <div><strong>Operational workspace ready</strong><p>Add verified source records and governed workflows in this section. No placeholder metrics or unverified results are displayed.</p></div>
+                    </div>
+                    {(Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : []).length > 0 ? (
+                      <pre className="digital-record-preview">{JSON.stringify(digitalReach[digitalSection], null, 2)}</pre>
+                    ) : <EmptyState title="No records yet" description="This workspace becomes available as authorized operational data is recorded." />}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
 

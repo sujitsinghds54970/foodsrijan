@@ -373,6 +373,38 @@ def test_sixth_company_creation_is_rate_limited(test_context):
     assert statuses == [201, 201, 201, 201, 201, 429]
 
 
+def test_company_digital_reach_persists_and_is_audited(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client).json()["data"]["company"]["id"]
+    payload = {
+        "data": {
+            "accounts": [
+                {
+                    "id": "test-account",
+                    "category": "Social",
+                    "platform": "Instagram",
+                    "name": "@foodsrijan",
+                    "status": "not_connected",
+                    "brand": "FoodSrijan",
+                    "owner": "Growth Team",
+                }
+            ],
+            "campaigns": [],
+        }
+    }
+
+    update = client.put(f"/api/super-ceo/companies/{company_id}/digital-reach", json=payload)
+
+    assert update.status_code == 200
+    assert update.json()["data"]["digital_reach"]["accounts"][0]["platform"] == "Instagram"
+    fetched = client.get(f"/api/super-ceo/companies/{company_id}/digital-reach")
+    assert fetched.status_code == 200
+    assert fetched.json()["data"]["digital_reach"]["campaigns"] == []
+    audit = client.get(f"/api/super-ceo/companies/{company_id}/audit", params={"action": "company.digital_reach.updated"})
+    assert audit.status_code == 200
+    assert audit.json()["data"]["total"] == 1
+
+
 def test_create_company_ceo_bcrypt_hash_role_and_force_change(test_context):
     client, db, _ = test_context
     company_id = create_company(client).json()["data"]["company"]["id"]

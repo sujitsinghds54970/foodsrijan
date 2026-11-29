@@ -124,6 +124,10 @@ export interface CompanyPortfolioStats {
   pending_onboarding: number;
 }
 
+export interface DigitalReachData {
+  [key: string]: unknown;
+}
+
 interface MetricsData {
   metrics: {
     branches: number;
@@ -198,6 +202,12 @@ export const companyManagementApi = {
 
   testCEOLogin: async (companyId: number, payload: { username: string; password: string }) =>
     (await api.post<ApiEnvelope<{ valid: boolean; company_id: number }>>(`${companiesPath}/${companyId}/ceo/test-login`, payload)).data,
+
+  digitalReach: async (companyId: number) =>
+    (await api.get<ApiEnvelope<{ digital_reach: DigitalReachData }>>(`${companiesPath}/${companyId}/digital-reach`)).data,
+
+  updateDigitalReach: async (companyId: number, data: DigitalReachData) =>
+    (await api.put<ApiEnvelope<{ digital_reach: DigitalReachData }>>(`${companiesPath}/${companyId}/digital-reach`, { data })).data,
 };
 
 export const apiErrorMessage = (error: unknown, fallback: string): string => {
