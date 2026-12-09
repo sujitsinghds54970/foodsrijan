@@ -30,4 +30,6 @@ export interface CompanyCeoWorkspaceData {
 export const companyCeoApi = {
   workspace: async () =>
     (await api.get<ApiEnvelope<CompanyCeoWorkspaceData>>('/api/company-ceo/workspace')).data,
+  brands: async () =>
+    (await api.get<ApiEnvelope<{ brands: CompanyCeoWorkspaceData['brands'] }>>('/api/company-ceo/brands')).data,
 };

@@ -1,18 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 import json
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from app.database import get_db
 from app.utils.auth_system import (
     authenticate_user, create_user_token, get_user_company_context, update_last_login,
-    auth_guard, TokenData, get_current_user, is_super_ceo_user, resolve_login_user
+    WEBAUTHN_CHALLENGE_AUDIENCE,
+    auth_guard,
+    TokenData,
+    get_current_user,
+    is_super_ceo_user,
+    resolve_login_user,
 )
-from app.models import User, Branch, ActivityLog, Company, UserCompany, Role
+from app.models import User, Branch, ActivityLog, Company, UserCompany, Role, WebAuthnCredential
 from app.models.hr import StaffProfile
-from app.schemas.user import UserCreate, UserResponse, TokenResponse
+from app.schemas.user import BiometricChallengeResponse, UserCreate, UserResponse, TokenResponse
+from app.services.staff_service import public_email
 from app.services.rate_limit import ensure_login_allowed, record_login_attempt
 from app.services.staff_rate_limit import clear_staff_login_failures, ensure_staff_login_allowed, record_staff_login_failure
 from app.utils.auth_system import auth_guard
@@ -27,11 +33,11 @@ def _public_file_url(path: Optional[str]) -> Optional[str]:
     raw = (path or "").strip()
     if not raw:
         return None
-    if raw.startswith("http://") or raw.startswith("https://"):
-        return raw
     if raw.startswith("/api/files/"):
-        return f"http://localhost:8000{raw}"
-    return f"http://localhost:8000/api/files/{raw.lstrip('/')}"
+        return raw.replace("/api/files/", "/uploads/", 1)
+    if raw.startswith("/uploads/"):
+        return raw
+    return f"/uploads/{raw.lstrip('/')}"
 
 
 def _build_user_photo_payload(db: Session, user: User) -> dict:
@@ -172,7 +178,7 @@ def _build_branch_payload(db: Session, branch_id: Optional[int]):
     }
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse | BiometricChallengeResponse)
 async def login_for_access_token(
     request: Request,
     db: Session = Depends(get_db)
@@ -247,6 +253,32 @@ async def login_for_access_token(
             clear_staff_login_failures(username)
         else:
             record_login_attempt(db, username, successful=True, ip_address=client_ip)
+
+        has_biometric = (
+            db.query(WebAuthnCredential.id)
+            .filter(
+                WebAuthnCredential.user_id == user.id,
+                WebAuthnCredential.is_active.is_(True),
+            )
+            .first()
+            is not None
+        )
+        if has_biometric:
+            temporary_token = auth_guard.create_access_token(
+                {
+                    "sub": user.username,
+                    "user_id": user.id,
+                    "type": "biometric_challenge",
+                    "scope": "webauthn:2fa",
+                    "aud": WEBAUTHN_CHALLENGE_AUDIENCE,
+                },
+                expires_delta=timedelta(minutes=5),
+            )
+            return {
+                "requires_biometric": True,
+                "temporary_token": temporary_token,
+                "token_type": "biometric_challenge",
+            }
         
         # Create access token
         access_token = create_user_token(user)
@@ -283,7 +315,7 @@ async def login_for_access_token(
             "user": {
                 "id": user.id,
                 "username": user.username,
-                "email": user.email,
+                "email": public_email(user),
                 "first_name": user.first_name,
                 "last_name": user.last_name,
                 "phone": user.phone,
@@ -450,6 +482,29 @@ def public_register_user(
         }
     }
 
+@router.get("/check-biometrics/{username}")
+def check_biometric_availability(
+    username: str,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    user = db.query(User).filter(User.username == username.strip()).first()
+    if user is None or not user.is_active or user.force_password_change:
+        return {"available": False}
+
+    credential_exists = (
+        db.query(WebAuthnCredential.id)
+        .filter(
+            WebAuthnCredential.user_id == user.id,
+            WebAuthnCredential.is_active.is_(True),
+        )
+        .first()
+        is not None
+    )
+    return {"available": credential_exists}
+
+
 @router.post("/register", response_model=UserResponse)
 def register_user(
     user_data: UserCreate,
@@ -558,11 +613,15 @@ def get_current_user_info(current_user: User = Depends(get_current_user), db: Se
     return {
         "id": current_user.id,
         "username": current_user.username,
-        "email": current_user.email,
+        "email": public_email(current_user),
         "first_name": current_user.first_name,
         "last_name": current_user.last_name,
         "role": current_user.role,
-        "company_id": current_user.company_id,
+        "company_id": current_user.current_company_id or current_user.company_id,
+        "current_company_id": current_user.current_company_id or current_user.company_id,
+        "companies": _build_user_company_payload(db, current_user),
+        "is_super_admin": bool(getattr(current_user, "is_super_admin", False)),
+        "is_super_ceo": bool(is_super_ceo_user(current_user)),
         "is_company_ceo": bool(getattr(current_user, "is_company_ceo", False)),
         "is_outlet_manager": bool(getattr(current_user, "is_outlet_manager", False)),
         "outlet_id": getattr(current_user, "outlet_id", None),
@@ -676,7 +735,7 @@ def refresh_access_token(
         "user": {
             "id": current_user.id,
             "username": current_user.username,
-            "email": current_user.email,
+            "email": public_email(current_user),
             "first_name": current_user.first_name,
             "last_name": current_user.last_name,
             "role": current_user.role,
@@ -696,7 +755,7 @@ def verify_token_validity(current_user: User = Depends(get_current_user), db: Se
         "user": {
             "id": current_user.id,
             "username": current_user.username,
-            "email": current_user.email,
+            "email": public_email(current_user),
             "first_name": current_user.first_name,
             "last_name": current_user.last_name,
             "role": current_user.role,

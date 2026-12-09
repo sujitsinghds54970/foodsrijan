@@ -2,7 +2,7 @@ import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -23,6 +23,10 @@ def _to_public_file_url(request: Request, path: Optional[str]) -> Optional[str]:
         return None
     if raw.startswith("http://") or raw.startswith("https://"):
         return raw
+    if raw.startswith("/uploads/"):
+        return f"{_request_base_url(request)}{raw}"
+    if raw.startswith("uploads/"):
+        return f"{_request_base_url(request)}/{raw}"
     if raw.startswith("/api/files/"):
         return f"{_request_base_url(request)}{raw}"
     return f"{_request_base_url(request)}/api/files/{raw.lstrip('/')}"
@@ -30,11 +34,25 @@ def _to_public_file_url(request: Request, path: Optional[str]) -> Optional[str]:
 
 @router.get("/public/branding")
 def get_public_branding(request: Request, db: Session = Depends(get_db)):
+    company_branding = None
+    if table_exists(db, "companies"):
+        company_columns = {column["name"] for column in inspect(db.get_bind()).get_columns("companies")}
+        if {"is_parent", "name", "tagline", "logo_url"} <= company_columns:
+            deleted_filter = "AND is_deleted IS FALSE" if "is_deleted" in company_columns else ""
+            active_filter = "AND is_active IS TRUE" if "is_active" in company_columns else ""
+            company_branding = db.execute(
+                text(
+                    "SELECT name, tagline, logo_url FROM companies "
+                    f"WHERE is_parent IS TRUE {active_filter} {deleted_filter} "
+                    "ORDER BY id LIMIT 1"
+                )
+            ).mappings().first()
+
     if not table_exists(db, "system_settings"):
         return {
-            "primary_logo_url": None,
-            "company_name": "VaidyaVihar Diagnostic",
-            "tagline": "",
+            "primary_logo_url": _to_public_file_url(request, company_branding["logo_url"] if company_branding else None),
+            "company_name": (company_branding["name"] if company_branding else None) or "FoodSrijan Group",
+            "tagline": (company_branding["tagline"] if company_branding else None) or "",
         }
 
     branding_row = db.execute(
@@ -59,13 +77,17 @@ def get_public_branding(request: Request, db: Session = Depends(get_db)):
             branding_payload = {}
 
     primary_logo_raw = (
-        (branding_payload.get("assets") or {}).get("primary_logo_url")
+        (company_branding["logo_url"] if company_branding else None)
+        or (branding_payload.get("assets") or {}).get("primary_logo_url")
         or (branding_payload.get("branding_asset_manager") or {}).get("primary_logo_web")
         or branding_payload.get("logo_url")
         or ""
     )
 
-    company_name = (branding_payload.get("company_name") or "").strip()
+    company_name = (
+        (company_branding["name"] if company_branding else None)
+        or (branding_payload.get("company_name") or "").strip()
+    )
     if not company_name:
         company_setting = db.execute(
             text("SELECT setting_value FROM system_settings WHERE setting_key = 'company_name' LIMIT 1")
@@ -73,7 +95,8 @@ def get_public_branding(request: Request, db: Session = Depends(get_db)):
         company_name = (company_setting or "").strip()
 
     tagline = (
-        (branding_payload.get("tagline") or "").strip()
+        (company_branding["tagline"] if company_branding else None)
+        or (branding_payload.get("tagline") or "").strip()
         or ((branding_payload.get("company_profile") or {}).get("tagline") or "").strip()
     )
     if not tagline:
@@ -84,7 +107,7 @@ def get_public_branding(request: Request, db: Session = Depends(get_db)):
 
     return {
         "primary_logo_url": _to_public_file_url(request, primary_logo_raw),
-        "company_name": company_name or "VaidyaVihar Diagnostic",
+        "company_name": company_name or "FoodSrijan Group",
         "tagline": tagline,
     }
 

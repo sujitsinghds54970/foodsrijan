@@ -30,6 +30,10 @@ export const COMPANY_CEO_TAB_GROUPS = [
       tab('profile', 'CEO Profile', '/company-ceo/command/profile', CrownIcon, 'Manage your executive identity, qualifications, preferences, and activity.', ['Executive profile and contact record', 'Qualifications and achievements', 'Security and personal preferences'], 'Available now'),
       tab('overview', 'Overview', '/company-ceo/command/overview', BriefingIcon, 'See the company-wide signals that need executive attention today.', ['Company performance summary', 'Operating network health', 'Recent governance activity']),
       tab('strategy', 'Strategy & OKRs', '/company-ceo/command/strategy', CompassIcon, 'Define long-term priorities and track measurable company outcomes.', ['Strategic objective portfolio', 'Key-result progress', 'Leadership alignment']),
+      tab('training', 'Training Analytics', '/company-ceo/command/training', ShieldIcon, 'Track workforce readiness, training compliance, and succession signals.', ['Compliance heatmap by outlet', 'Training efficiency and ROI', 'Promotion readiness pipeline'], 'Available now'),
+      tab('academy-admin', 'Academy Administration', '/company-ceo/command/academy-admin', ShieldIcon, 'Create learning curriculum and automate role-based onboarding assignments.', ['Course and module builder', 'Ordered training programs', 'Role-based onboarding automation'], 'Available now'),
+      tab('performance-admin', 'Performance Administration', '/company-ceo/command/performance-admin', PulseIcon, 'Configure company-wide role KPIs and performance cycles for the workforce.', ['Role KPI builder with 100% weight validation', 'Company performance-cycle manager'], 'Available now'),
+      tab('performance-analytics', 'Performance Analytics', '/company-ceo/command/performance-analytics', PulseIcon, 'Compare outlet productivity, labor ROI, and promotion readiness across the company.', ['Outlet performance heatmap', 'Succession planning and risk', 'Labor productivity and ROI signals'], 'Available now'),
     ],
   },
   {
@@ -80,6 +84,7 @@ export const COMPANY_CEO_TAB_GROUPS = [
     icon: LedgerRiskIcon,
     tabs: [
       tab('accounts-finance', 'Accounts & Finance', '/company-ceo/finance-legal/accounts-finance', LedgerIcon, 'Govern profit, cash flow, budgets, and financial discipline.', ['P&L and cash flow', 'Budget control', 'Management reporting']),
+      tab('labor-cost', 'Labor Cost', '/company-ceo/finance-legal/labor-cost', LedgerIcon, 'Compare fully burdened workforce cost and revenue across company outlets.', ['Company-wide labor cost %', 'Outlet comparison', 'Revenue coverage visibility'], 'Available now'),
       tab('legal-compliances', 'Legal & Compliances', '/company-ceo/finance-legal/legal-compliances', GavelIcon, 'Control contracts, licenses, regulatory obligations, and disputes.', ['Contract register', 'License compliance', 'Dispute and obligation tracking']),
       tab('risk-security-sustainability', 'Risk, Security & Sustainability', '/company-ceo/finance-legal/risk-security-sustainability', ShieldIcon, 'Unify enterprise risk, safety, security, and ESG oversight.', ['Enterprise risk register', 'Security and safety posture', 'Sustainability commitments']),
     ],
@@ -115,7 +120,7 @@ export const COMPANY_CEO_TAB_GROUPS = [
       tab('technology-it', 'Technology & IT', '/company-ceo/governance-tech/technology-it', CommandIcon, 'Oversee systems, integrations, cyber posture, and technology investments.', ['Application portfolio', 'Integration health', 'Technology risk']),
       tab('board-governance', 'Board & Governance', '/company-ceo/governance-tech/board-governance', GavelIcon, 'Manage board matters, shareholders, resolutions, and governance cadence.', ['Board calendar and packs', 'Resolution tracking', 'Shareholder governance']),
       tab('corporate-communications', 'Corporate Communications', '/company-ceo/governance-tech/corporate-communications', SparkIcon, 'Coordinate public relations, media engagement, and company voice.', ['Media and PR calendar', 'Corporate messaging', 'Reputation monitoring']),
-      tab('settings', 'Settings', '/company-ceo/governance-tech/settings', AuditTrailIcon, 'Configure personal workspace behavior and company-level preferences.', ['Workspace preferences', 'Notification controls', 'Connected services'], 'Phase 3A foundation'),
+      tab('settings', 'Company Settings', '/company-ceo/governance-tech/settings', AuditTrailIcon, 'Manage your company identity, brand assets, website, and social links.', ['Company identity', 'Logo and banner uploads', 'Website and social media'], 'Available now'),
     ],
   },
 ];

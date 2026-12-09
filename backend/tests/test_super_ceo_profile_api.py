@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.main import app
+from app.routes.file_serving import SafeUploadStaticFiles
 from app.routes.super_ceo.profile import resolve_profile_actor
 from app.models import Company, User
 from app.models.ceo import CeoAuditLog
@@ -134,13 +135,24 @@ def test_upload_rejects_oversized_file(profile_context):
     assert response.status_code == 413
 
 
-def test_upload_rejects_scripted_svg(profile_context):
+@pytest.mark.parametrize("content", [b"<svg onload='alert(1)'></svg>", b"<svg></svg>"])
+def test_upload_rejects_svg(profile_context, content):
     client, _, _ = profile_context
     response = client.post(
         "/api/uploads/profile-photo",
-        files={"file": ("x.svg", b"<svg onload='alert(1)'></svg>", "image/svg+xml")},
+        files={"file": ("x.svg", content, "image/svg+xml")},
     )
-    assert response.status_code == 422
+    assert response.status_code == 415
+
+
+def test_static_uploads_do_not_serve_svg(tmp_path):
+    (tmp_path / "logo.svg").write_text("<svg><script>alert(1)</script></svg>", encoding="utf-8")
+    upload_app = FastAPI()
+    upload_app.mount("/uploads", SafeUploadStaticFiles(directory=str(tmp_path)))
+
+    response = TestClient(upload_app).get("/uploads/logo.svg")
+
+    assert response.status_code == 404
 
 
 def test_activity_is_paginated(profile_context):

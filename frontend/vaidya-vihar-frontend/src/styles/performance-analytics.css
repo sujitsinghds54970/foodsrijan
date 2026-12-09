@@ -1,0 +1,544 @@
+.performance-analytics-page {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  padding-bottom: 32px;
+  color: var(--exec-text-primary);
+}
+
+.performance-analytics-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: clamp(22px, 4vw, 36px);
+  border: 1px solid var(--exec-border-soft);
+  border-radius: var(--exec-radius-card);
+  background:
+    radial-gradient(circle at 90% 8%, var(--exec-gold-glow), transparent 34%),
+    linear-gradient(135deg, var(--exec-night), var(--exec-panel));
+  box-shadow: var(--exec-shadow-raised);
+}
+
+.performance-analytics-eyebrow {
+  margin: 0;
+  color: var(--exec-gold-light);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.performance-analytics-hero h1 {
+  margin: 8px 0;
+  color: var(--exec-text-hero);
+  font: 600 clamp(28px, 4vw, 40px)/1.08 var(--font-display);
+}
+
+.performance-analytics-hero > div > p:not(.performance-analytics-eyebrow) {
+  max-width: 740px;
+  margin: 0;
+  color: var(--exec-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.performance-analytics-period {
+  display: inline-flex;
+  margin-top: 12px;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+}
+
+.performance-analytics-refresh {
+  display: inline-flex;
+  min-height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: var(--exec-radius-control);
+  color: var(--exec-text-primary);
+  background: var(--exec-night);
+  font: 700 10px var(--font-body);
+  cursor: pointer;
+}
+
+.performance-analytics-refresh:hover:not(:disabled) {
+  border-color: var(--exec-gold);
+}
+
+.performance-analytics-refresh:disabled {
+  color: var(--exec-text-disabled);
+  cursor: wait;
+}
+
+.performance-analytics-refresh .is-spinning {
+  animation: performance-analytics-spin .8s linear infinite;
+}
+
+@keyframes performance-analytics-spin {
+  to { transform: rotate(360deg); }
+}
+
+.performance-analytics-alert,
+.performance-analytics-state,
+.performance-analytics-empty {
+  padding: 14px 16px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 12px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.performance-analytics-alert {
+  border-color: var(--exec-rose-glow);
+  color: var(--exec-text-primary);
+}
+
+.performance-analytics-empty.is-positive {
+  border-color: var(--exec-teal-glow);
+}
+
+.performance-analytics-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.performance-analytics-kpi,
+.performance-analytics-panel {
+  min-width: 0;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: var(--exec-radius-card);
+  background:
+    linear-gradient(145deg, var(--exec-panel), var(--exec-night));
+  box-shadow: var(--exec-shadow-raised);
+}
+
+.performance-analytics-kpi {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 17px;
+}
+
+.performance-analytics-kpi-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: 11px;
+  color: var(--exec-gold-light);
+  background: var(--exec-night);
+}
+
+.performance-analytics-kpi small,
+.performance-analytics-roi-card small {
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.performance-analytics-kpi strong {
+  color: var(--exec-text-hero);
+  font: 600 27px/1 var(--font-display);
+}
+
+.performance-analytics-kpi > span:last-child {
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.performance-analytics-panel {
+  padding: clamp(16px, 2vw, 22px);
+}
+
+.performance-analytics-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 17px;
+}
+
+.performance-analytics-section-heading h2 {
+  margin: 5px 0;
+  color: var(--exec-text-hero);
+  font: 500 20px var(--font-display);
+}
+
+.performance-analytics-section-heading p:not(.performance-analytics-eyebrow) {
+  max-width: 720px;
+  margin: 0;
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.performance-analytics-heading-icon {
+  flex: 0 0 auto;
+  color: var(--exec-gold-light);
+  font-size: 20px;
+}
+
+.performance-analytics-table-wrap {
+  width: 100%;
+  overflow: auto;
+}
+
+.performance-analytics-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.performance-analytics-table th {
+  padding: 10px 11px;
+  border-bottom: 1px solid var(--exec-border-visible);
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.performance-analytics-table td {
+  padding: 12px 11px;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.performance-analytics-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.performance-analytics-table tr.is-leading td:first-child,
+.performance-analytics-table tr.is-leading .performance-analytics-score {
+  color: var(--exec-emerald);
+}
+
+.performance-analytics-table tr.is-critical td:first-child,
+.performance-analytics-table tr.is-critical .performance-analytics-score {
+  color: var(--exec-rose);
+}
+
+.performance-analytics-table tr.is-watch td:first-child {
+  color: var(--exec-saffron);
+}
+
+.performance-analytics-outlet-name {
+  color: var(--exec-text-primary) !important;
+  font-weight: 800;
+}
+
+.performance-analytics-score {
+  display: block;
+  color: var(--exec-text-primary);
+  font-weight: 800;
+}
+
+.performance-analytics-score-track {
+  display: block;
+  width: 84px;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--exec-slate);
+}
+
+.performance-analytics-score-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--exec-gold);
+}
+
+.is-leading .performance-analytics-score-track span {
+  background: var(--exec-emerald);
+}
+
+.is-critical .performance-analytics-score-track span {
+  background: var(--exec-rose);
+}
+
+.performance-analytics-status {
+  display: inline-flex;
+  padding: 5px 8px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.performance-analytics-status.is-leading {
+  border-color: var(--exec-teal-glow);
+  color: var(--exec-emerald);
+}
+
+.performance-analytics-status.is-critical {
+  border-color: var(--exec-rose-glow);
+  color: var(--exec-rose);
+}
+
+.performance-analytics-status.is-watch {
+  color: var(--exec-saffron);
+}
+
+.performance-analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.performance-analytics-talent-list,
+.performance-analytics-risk-list {
+  display: grid;
+  gap: 9px;
+}
+
+.performance-analytics-talent-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+  background: var(--exec-night);
+}
+
+.performance-analytics-talent-mark,
+.performance-analytics-risk-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--exec-gold-light);
+  background: var(--exec-panel);
+}
+
+.performance-analytics-talent-copy,
+.performance-analytics-readiness {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.performance-analytics-talent-copy strong,
+.performance-analytics-risk-list strong {
+  overflow: hidden;
+  color: var(--exec-text-primary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performance-analytics-talent-copy span {
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+}
+
+.performance-analytics-talent-copy span b {
+  padding: 0 4px;
+  color: var(--exec-gold-light);
+}
+
+.performance-analytics-talent-copy small,
+.performance-analytics-readiness small,
+.performance-analytics-risk-list small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+}
+
+.performance-analytics-readiness {
+  text-align: right;
+}
+
+.performance-analytics-readiness strong {
+  color: var(--exec-emerald);
+  font: 600 16px var(--font-display);
+}
+
+.performance-analytics-risk-list article {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 12px;
+  background: var(--exec-night);
+}
+
+.performance-analytics-risk-icon {
+  color: var(--exec-rose);
+}
+
+.performance-analytics-risk-list article > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.performance-analytics-roi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.performance-analytics-roi-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 118px;
+  padding: 14px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+  background: var(--exec-night);
+}
+
+.performance-analytics-roi-card strong {
+  color: var(--exec-text-hero);
+  font: 600 clamp(18px, 2vw, 25px)/1.15 var(--font-display);
+}
+
+.performance-analytics-roi-card strong.is-positive {
+  color: var(--exec-emerald);
+}
+
+.performance-analytics-roi-card strong.is-negative {
+  color: var(--exec-rose);
+}
+
+.performance-analytics-roi-card span {
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.performance-analytics-caveat {
+  margin: 13px 0 0;
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.performance-analytics-compact-list {
+  display: grid;
+}
+
+.performance-analytics-compact-list > div,
+.performance-analytics-performer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+}
+
+.performance-analytics-compact-list > div:last-child,
+.performance-analytics-performer-row:last-child {
+  border-bottom: 0;
+}
+
+.performance-analytics-compact-list strong,
+.performance-analytics-performer-row strong {
+  flex: 0 0 auto;
+  color: var(--exec-gold-light);
+  font-size: 11px;
+}
+
+.performance-analytics-compact-list small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.performance-analytics-performer-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.performance-analytics-performer-columns h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--exec-border-visible);
+  color: var(--exec-text-primary);
+  font-size: 9px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.performance-analytics-performer-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performance-analytics-performer-row small {
+  overflow: hidden;
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 980px) {
+  .performance-analytics-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .performance-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .performance-analytics-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .performance-analytics-roi-grid,
+  .performance-analytics-performer-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .performance-analytics-talent-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .performance-analytics-readiness {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .performance-analytics-refresh .is-spinning {
+    animation-duration: 2s;
+  }
+}

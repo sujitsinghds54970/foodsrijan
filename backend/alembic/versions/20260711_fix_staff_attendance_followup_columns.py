@@ -38,7 +38,7 @@ def upgrade() -> None:
         op.add_column("staff_attendance_logs", sa.Column("distance_from_branch_meters", sa.Float(), nullable=True))
 
     op.execute("UPDATE staff_attendance_logs SET task_status = 'Pending' WHERE task_status IS NULL")
-    op.execute("UPDATE staff_attendance_logs SET is_remote = 0 WHERE is_remote IS NULL")
+    op.execute("UPDATE staff_attendance_logs SET is_remote = FALSE WHERE is_remote IS NULL")
 
 
 def downgrade() -> None:

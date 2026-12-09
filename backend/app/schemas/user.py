@@ -32,7 +32,7 @@ class UserUpdate(BaseModel):
 class UserResponse(BaseModel):
     id: int
     username: str
-    email: EmailStr
+    email: Optional[EmailStr]
     first_name: str
     last_name: str
     phone: Optional[str] = None  # Allow None or empty for response
@@ -62,6 +62,11 @@ class TokenResponse(BaseModel):
 
     class Config:
         extra = "allow"
+
+class BiometricChallengeResponse(BaseModel):
+    requires_biometric: bool = True
+    temporary_token: str
+    token_type: str = "biometric_challenge"
 
 class LoginRequest(BaseModel):
     username: str

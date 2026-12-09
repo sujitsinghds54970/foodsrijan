@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import LoadingSkeleton from '../../../components/SuperCEO/common/LoadingSkeleton';
+import { companyCeoApi } from '../../../services/companyCeoApi';
 import { apiErrorMessage } from '../../../services/companyManagementApi';
 import { outletApi } from '../../../services/outletApi';
 import CredentialsModal from './CredentialsModal';
@@ -18,7 +19,7 @@ const steps = [
   { title: 'Identity', hint: 'Name and operating model', fields: [
     field('name', 'Outlet name', { required: true, maxLength: 100 }), field('code', 'Outlet code', { required: true, maxLength: 12, pattern: '[A-Za-z0-9\\-]{2,12}', hint: '2–12 letters, digits or hyphens' }),
     field('outlet_type', 'Outlet type', { required: true, options: types }), field('status', 'Status', { options: statuses }),
-    field('brand_id', 'Brand ID', { type: 'number', min: 1 }), field('opening_date', 'Opening date', { type: 'date' }), field('description', 'Description', { type: 'textarea', wide: true }),
+    field('brand_id', 'Brand'), field('opening_date', 'Opening date', { type: 'date' }), field('description', 'Description', { type: 'textarea', wide: true }),
   ] },
   { title: 'Location', hint: 'Address and region', fields: [
     field('address_line_1', 'Address line 1', { required: true }), field('address_line_2', 'Address line 2'),
@@ -59,7 +60,13 @@ const initial = Object.fromEntries(editableFields.map((item) => [item.name, item
 const managerFields = [
   field('first_name', 'First name'), field('last_name', 'Last name'),
   field('email', 'Email', { type: 'email' }), field('phone', 'Phone', { type: 'tel' }),
-  field('manager_photo_url', 'Photo URL'), field('username', 'Username (optional)'),
+  field('manager_photo_url', 'Photo URL'),
+  field('username', 'Username (optional)', {
+    minLength: 4,
+    maxLength: 30,
+    pattern: '[A-Za-z0-9_]{4,30}',
+    hint: '4-30 letters, digits or underscores. Leave blank to generate one.',
+  }),
   field('password', 'Password (optional)', { type: 'password' }), field('password_confirm', 'Confirm password', { type: 'password' }),
   field('manager_address', 'Address', { type: 'textarea', wide: true }),
   field('manager_bank_account_name', 'Bank account name'), field('manager_bank_account_number', 'Bank account number', { pattern: '[0-9]{9,18}' }),
@@ -83,6 +90,20 @@ export default function OutletWizardPage() {
   const [managerValues, setManagerValues] = useState(emptyManager);
   const [createdId, setCreatedId] = useState(null);
   const [credentials, setCredentials] = useState(null);
+  const [brands, setBrands] = useState([]);
+  const [brandsLoading, setBrandsLoading] = useState(true);
+  const [brandsError, setBrandsError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    companyCeoApi.brands()
+      .then(({ data }) => { if (active) setBrands(data.brands); })
+      .catch((requestError) => {
+        if (active) setBrandsError(apiErrorMessage(requestError, 'Unable to load company brands.'));
+      })
+      .finally(() => { if (active) setBrandsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!editing) return undefined;
@@ -120,7 +141,7 @@ export default function OutletWizardPage() {
       const value = values[name];
       payload[name] = booleanFields.has(name) || name === 'operating_days' ? value
         : value === '' ? (editing ? null : undefined)
-          : numericFields.has(name) ? Number(value) : typeof value === 'string' ? value.trim() : value;
+          : numericFields.has(name) || name === 'brand_id' ? Number(value) : typeof value === 'string' ? value.trim() : value;
     });
     setSaving(true); setError('');
     try {
@@ -145,7 +166,8 @@ export default function OutletWizardPage() {
   };
   const renderManagerField = (item) => <label className={`outlet-field ${item.wide ? 'outlet-wide' : ''}`} key={item.name}><span>{item.label}{['first_name', 'last_name', 'email', 'phone'].includes(item.name) && ' *'}</span>
     {item.type === 'textarea' ? <textarea value={managerValues[item.name]} onChange={(event) => changeManager(item.name, event.target.value)} rows={3} /> :
-      <input type={item.type || 'text'} value={managerValues[item.name]} required={['first_name', 'last_name', 'email', 'phone'].includes(item.name) || (item.name === 'password_confirm' && Boolean(managerValues.password))} pattern={item.pattern} autoComplete="off" onChange={(event) => changeManager(item.name, event.target.value)} />}
+      <input type={item.type || 'text'} value={managerValues[item.name]} required={['first_name', 'last_name', 'email', 'phone'].includes(item.name) || (item.name === 'password_confirm' && Boolean(managerValues.password))} minLength={item.minLength} maxLength={item.maxLength} pattern={item.pattern} autoComplete="off" onChange={(event) => changeManager(item.name, event.target.value)} />}
+    {item.hint && <small>{item.hint}</small>}
   </label>;
 
   const renderField = (item) => {
@@ -155,7 +177,10 @@ export default function OutletWizardPage() {
     return <label className={`outlet-field ${item.wide ? 'outlet-wide' : ''}`} key={item.name}><span>{item.label}{item.required && ' *'}</span>
       {item.options ? <select required={item.required} value={value} onChange={(event) => change(item.name, event.target.value)}><option value="">Select {item.label.toLowerCase()}</option>{item.options.map((option) => <option key={option} value={option}>{labelFor(option)}</option>)}</select>
         : item.type === 'textarea' ? <textarea value={value} onChange={(event) => change(item.name, event.target.value)} rows={3} />
-          : <input type={item.type || 'text'} value={value} required={item.required} minLength={item.minLength} maxLength={item.maxLength} pattern={item.pattern} min={item.min} max={item.max} step={item.step} onChange={(event) => change(item.name, event.target.value)} />}
+          : item.name === 'brand_id' ? <select value={value} disabled={brandsLoading || Boolean(brandsError)} onChange={(event) => change(item.name, event.target.value)}><option value="">No brand</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select>
+            : <input type={item.type || 'text'} value={value} required={item.required} minLength={item.minLength} maxLength={item.maxLength} pattern={item.pattern} min={item.min} max={item.max} step={item.step} onChange={(event) => change(item.name, event.target.value)} />}
+      {item.name === 'brand_id' && brandsLoading && <small>Loading company brands…</small>}
+      {item.name === 'brand_id' && brandsError && <small role="alert">{brandsError}</small>}
       {item.hint && <small>{item.hint}</small>}</label>;
   };
 

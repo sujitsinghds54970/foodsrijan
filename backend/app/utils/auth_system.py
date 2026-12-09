@@ -39,8 +39,15 @@ def is_super_ceo_user(user: User | None) -> bool:
 
 
 # Security Configuration
-SECRET_KEY = os.getenv("SECRET_KEY", "your-super-secret-key-for-vaidya-vihar-2024")
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if (
+    len(SECRET_KEY) < 32
+    or SECRET_KEY.lower().startswith(("replace-with-", "your-", "change-me"))
+):
+    raise RuntimeError("SECRET_KEY must be a unique value of at least 32 characters.")
 ALGORITHM = "HS256"
+ACCESS_TOKEN_AUDIENCE = "foodsrijan:api"
+WEBAUTHN_CHALLENGE_AUDIENCE = "foodsrijan:webauthn:2fa"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 10080))  # 7 days (10080 minutes)
 SYSTEM_PERMISSIONS = [
     "create_company",
@@ -66,7 +73,7 @@ COMPANY_PERMISSIONS = [
 
 # Log security configuration (without exposing secrets)
 logger.info(f"Auth system initialized - Token expiry: {ACCESS_TOKEN_EXPIRE_MINUTES} minutes")
-logger.info(f"SECRET_KEY configured: {'Yes' if os.getenv('SECRET_KEY') else 'No (using default)'}")
+logger.info("SECRET_KEY configured")
 
 # Rate Limiting
 limiter = Limiter(key_func=get_remote_address)
@@ -74,6 +81,29 @@ limiter = Limiter(key_func=get_remote_address)
 # Security
 security = HTTPBearer()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def decode_access_token(token: str) -> dict:
+    """Decode a signed, unexpired API access token."""
+    payload = jwt.decode(
+        token,
+        SECRET_KEY,
+        algorithms=[ALGORITHM],
+        options={"verify_aud": False, "require_exp": True},
+    )
+    token_type = payload.get("token_type") or payload.get("type") or "access"
+    if token_type != "access":
+        raise JWTError("Invalid access token type")
+    audience = payload.get("aud")
+    if audience is not None:
+        valid_audience = (
+            audience == ACCESS_TOKEN_AUDIENCE
+            or isinstance(audience, list) and ACCESS_TOKEN_AUDIENCE in audience
+        )
+        if not valid_audience:
+            raise JWTError("Invalid access token audience")
+    return payload
+
 
 class TokenData:
     def __init__(
@@ -149,6 +179,13 @@ class AuthGuard:
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None):
         """Create JWT access token"""
         to_encode = data.copy()
+        token_type = to_encode.get("token_type") or to_encode.get("type")
+        if token_type is None:
+            to_encode["type"] = "access"
+            token_type = "access"
+        if token_type == "access":
+            to_encode.setdefault("aud", ACCESS_TOKEN_AUDIENCE)
+        to_encode.setdefault("iat", datetime.now(timezone.utc).timestamp())
         if expires_delta:
             expire = datetime.utcnow() + expires_delta
         else:
@@ -168,7 +205,7 @@ class AuthGuard:
                     detail="Session has been signed out",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+            payload = decode_access_token(credentials.credentials)
             username: str = payload.get("sub")
             branch_id: int = payload.get("branch_id")
             role: str = payload.get("role")
@@ -513,7 +550,8 @@ def create_user_token(user: User):
             "outlet_id": getattr(user, "outlet_id", None) if getattr(user, "is_outlet_manager", False) else None,
             "permissions": get_user_permissions(user),
             "iat": datetime.now(timezone.utc).timestamp(),
-            "type": "access"  # Token type
+            "type": "access",
+            "aud": ACCESS_TOKEN_AUDIENCE,
         }
         
         token = AuthGuard().create_access_token(data=token_data, expires_delta=access_token_expires)

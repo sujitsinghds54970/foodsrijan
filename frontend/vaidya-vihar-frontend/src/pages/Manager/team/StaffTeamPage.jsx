@@ -97,7 +97,7 @@ const roleOptions = [
   'shift_supervisor',
 ];
 
-const employmentOptions = ['full_time', 'part_time', 'contract', 'trainee', 'intern'];
+const employmentOptions = ['full_time', 'part_time', 'contract', 'intern', 'probation', 'trainee'];
 const salaryOptions = ['monthly', 'daily', 'hourly'];
 const genderOptions = ['male', 'female', 'other', 'prefer_not_to_say'];
 const maritalOptions = ['single', 'married', 'separated', 'widowed'];
@@ -106,25 +106,72 @@ const weeklyOffOptions = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'
 
 const aadhaarRegex = /^\d{4}\s?\d{4}\s?\d{4}$/;
 const panRegex = /^[A-Z]{5}\d{4}[A-Z]$/;
+const phoneRegex = /^(?:\+[1-9]\d{7,14}|(?:\+?91)?[6-9]\d{9})$/;
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ifscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const PASSWORD_SYMBOLS = new Set([
+  '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', ',', '.', '?',
+  '"', ':', '{', '}', '|', '<', '>', '_', '-', '+', '=', '[', ']',
+  '\\', '/', '~', '`', ';', "'",
+]);
 
 const passwordStrength = (value) => {
   if (!value) return { label: 'Not set', score: 0.08 };
-  let score = 0;
-  if (value.length >= 8) score += 1;
-  if (/[A-Z]/.test(value)) score += 1;
-  if (/[a-z]/.test(value)) score += 1;
-  if (/\d/.test(value)) score += 1;
-  if (/[^A-Za-z0-9]/.test(value)) score += 1;
+  const score = [
+    value.length >= 12,
+    /[A-Z]/.test(value),
+    /[a-z]/.test(value),
+    /\d/.test(value),
+    [...value].some((character) => PASSWORD_SYMBOLS.has(character)),
+  ].filter(Boolean).length;
   return {
     label: score <= 2 ? 'Needs work' : score === 3 ? 'Fair' : score === 4 ? 'Strong' : 'Very strong',
     score: Math.max(.08, score / 5),
   };
 };
 
-const randomPassword = () => {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
-  return Array.from({ length: 14 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+const meetsPasswordPolicy = (value) => (
+  value.length >= 12
+  && /[A-Z]/.test(value)
+  && /[a-z]/.test(value)
+  && /\d/.test(value)
+  && [...value].some((character) => PASSWORD_SYMBOLS.has(character))
+);
+
+const secureRandomIndex = (length) => {
+  const randomValues = new Uint32Array(1);
+  window.crypto.getRandomValues(randomValues);
+  return randomValues[0] % length;
 };
+
+const randomPassword = () => {
+  const groups = [
+    'ABCDEFGHJKLMNPQRSTUVWXYZ',
+    'abcdefghijkmnopqrstuvwxyz',
+    '23456789',
+    '!@#$%^&*()-_=+',
+  ];
+  const alphabet = groups.join('');
+  const password = groups.map((group) => group[secureRandomIndex(group.length)]);
+  while (password.length < 20) {
+    password.push(alphabet[secureRandomIndex(alphabet.length)]);
+  }
+  for (let index = password.length - 1; index > 0; index -= 1) {
+    const swapIndex = secureRandomIndex(index + 1);
+    [password[index], password[swapIndex]] = [password[swapIndex], password[index]];
+  }
+  return password.join('');
+};
+
+const suggestedStaffUsername = (draft) => (
+  [draft.first_name, draft.last_name, draft.employee_code]
+    .filter(Boolean)
+    .join('_')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 30) || 'staff_user'
+);
 
 const maskedAadhaarPreview = (value) => {
   const digits = String(value || '').replace(/\D/g, '');
@@ -132,6 +179,21 @@ const maskedAadhaarPreview = (value) => {
   const visible = digits.slice(-4);
   return `•••• •••• ${visible.padStart(4, '•')}`;
 };
+
+function FieldLabel({ children, required = false }) {
+  return (
+    <span>
+      {children}
+      {required
+        ? <span className="staff-required-indicator" aria-label="required"> *</span>
+        : <span className="staff-optional-indicator"> (Optional)</span>}
+    </span>
+  );
+}
+
+function FieldError({ id, message }) {
+  return message ? <small id={id} className="field-error" role="alert">{message}</small> : null;
+}
 
 const mapDraftFromStaff = (staff, outletCode) => {
   const draft = createEmptyDraft(outletCode);
@@ -328,7 +390,7 @@ export default function StaffTeamPage() {
               <article className="staff-team-card" key={staffId}>
                 <div className="staff-card-header">
                   <div className="staff-card-identity">
-                    <Avatar name={displayName} photoUrl={staff.photo_url} />
+                    <Avatar name={displayName} photoUrl={staff.photo_url || staff.profile_photo_url} />
                     <div className="staff-card-name">
                       <strong>{displayName}</strong>
                       <span className="staff-card-code">{staff.employee_code || staff.staff_id || 'Code pending'}</span>
@@ -402,20 +464,36 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(() => initialStaff ? mapDraftFromStaff(initialStaff, outletCode) : createEmptyDraft(outletCode));
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     setDraft(initialStaff ? mapDraftFromStaff(initialStaff, outletCode) : createEmptyDraft(outletCode));
   }, [initialStaff, outletCode]);
 
   useEffect(() => {
-    if (draft.phone && !initialStaff && !draft.username) {
-      setDraft((current) => ({ ...current, username: current.phone.replace(/\s+/g, '') }));
+    if (step === 5 && !initialStaff && !draft.username) {
+      setDraft((current) => ({
+        ...current,
+        username: current.username || suggestedStaffUsername(current),
+      }));
     }
-  }, [draft.phone, draft.username, initialStaff]);
+  }, [step, draft.username, initialStaff]);
 
   const strength = passwordStrength(draft.password);
 
-  const updateDraft = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
+  const updateDraft = (field, value) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setErrors((current) => current[field] ? { ...current, [field]: '' } : current);
+  };
+
+  const fieldAttributes = (field) => ({
+    'aria-invalid': Boolean(errors[field]),
+    'aria-describedby': errors[field] ? `staff-${field}-error` : undefined,
+  });
+
+  const fieldError = (field) => (
+    <FieldError id={`staff-${field}-error`} message={errors[field]} />
+  );
 
   const addSkill = () => {
     const next = draft.skill_input.trim();
@@ -423,42 +501,82 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
     setDraft((current) => ({ ...current, skills: [...current.skills, next], skill_input: '' }));
   };
 
-  const validateStep = () => {
-    if (step === 0) {
-      if (!draft.first_name.trim() || !draft.last_name.trim() || !draft.phone.trim() || !draft.staff_role) {
-        toast.error('Complete the required identity fields before continuing.');
-        return false;
+  const validateStep = (stepToValidate = step) => {
+    const nextErrors = {};
+    const normalizedPhone = draft.phone.replace(/[\s()-]/g, '');
+
+    if (stepToValidate === 0) {
+      if (!draft.first_name.trim()) nextErrors.first_name = 'First name is required.';
+      if (!draft.last_name.trim()) nextErrors.last_name = 'Last name is required.';
+      if (!draft.phone.trim() || normalizedPhone === '+91') {
+        nextErrors.phone = 'Phone is required.';
+      } else if (!phoneRegex.test(normalizedPhone)) {
+        nextErrors.phone = 'Enter a valid phone number.';
       }
+      if (draft.email.trim() && !emailRegex.test(draft.email.trim())) {
+        nextErrors.email = 'Enter a valid email address.';
+      }
+      if (draft.employee_code.trim().length < 2 || draft.employee_code.trim().length > 40) {
+        nextErrors.employee_code = 'Employee code must be 2–40 characters.';
+      }
+      if (!draft.staff_role) nextErrors.staff_role = 'Staff role is required.';
     }
-    if (step === 2) {
+
+    if (stepToValidate === 1 && draft.emergency_contact_phone.trim()
+      && !phoneRegex.test(draft.emergency_contact_phone.replace(/[\s()-]/g, ''))) {
+      nextErrors.emergency_contact_phone = 'Enter a valid phone number.';
+    }
+
+    if (stepToValidate === 2) {
       if (draft.aadhaar_number && !aadhaarRegex.test(draft.aadhaar_number.replace(/\s+/g, ' '))) {
-        toast.error('Aadhaar format should be 12 digits.');
-        return false;
+        nextErrors.aadhaar_number = 'Aadhaar format should be 12 digits.';
       }
       if (draft.pan_number && !panRegex.test(draft.pan_number.toUpperCase())) {
-        toast.error('PAN format should look like ABCDE1234F.');
-        return false;
+        nextErrors.pan_number = 'PAN format should look like ABCDE1234F.';
       }
     }
-    if (step === 5) {
-      if (!draft.username.trim()) {
-        toast.error('Username is required.');
-        return false;
+
+    if (stepToValidate === 3) {
+      if (draft.ifsc_code.trim() && !ifscRegex.test(draft.ifsc_code.trim().toUpperCase())) {
+        nextErrors.ifsc_code = 'Enter a valid 11-character IFSC code.';
       }
-      if (mode === 'create' && !draft.password) {
-        toast.error('Create a password before proceeding.');
-        return false;
+      if (draft.upi_id.trim() && !/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,64}$/.test(draft.upi_id.trim())) {
+        nextErrors.upi_id = 'Enter a valid UPI ID.';
+      }
+      if (draft.salary_amount && (!Number.isFinite(Number(draft.salary_amount)) || Number(draft.salary_amount) < 0)) {
+        nextErrors.salary_amount = 'Salary must be zero or a positive amount.';
+      }
+    }
+
+    if (stepToValidate === 4 && draft.years_of_experience
+      && (!Number.isFinite(Number(draft.years_of_experience)) || Number(draft.years_of_experience) < 0)) {
+      nextErrors.years_of_experience = 'Experience must be zero or a positive number.';
+    }
+
+    if (stepToValidate === 5) {
+      if (draft.username.trim() && !/^[A-Za-z0-9_]{4,30}$/.test(draft.username.trim())) {
+        nextErrors.username = 'Username must be 4–30 letters, numbers, or underscores.';
+      }
+      if (draft.password && !meetsPasswordPolicy(draft.password)) {
+        nextErrors.password = 'Use at least 12 characters with uppercase, lowercase, a number, and a symbol.';
       }
       if (draft.password !== draft.confirm_password) {
-        toast.error('Password confirmation does not match.');
-        return false;
+        nextErrors.confirm_password = 'Password confirmation does not match.';
+      }
+      if (!draft.password && draft.confirm_password) {
+        nextErrors.confirm_password = 'Remove the confirmation or enter a password.';
       }
     }
-    return true;
+
+    setErrors((current) => ({
+      ...Object.fromEntries(Object.keys(current).map((field) => [field, ''])),
+      ...nextErrors,
+    }));
+    return Object.keys(nextErrors).length === 0;
   };
 
   const next = () => {
-    if (!validateStep()) return;
+    if (!validateStep(step)) return;
     setStep((current) => Math.min(WIZARD_STEPS.length - 1, current + 1));
   };
 
@@ -480,52 +598,60 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
   };
 
   const submit = async () => {
-    if (!validateStep()) return;
+    for (let stepToValidate = 0; stepToValidate < WIZARD_STEPS.length - 1; stepToValidate += 1) {
+      if (!validateStep(stepToValidate)) {
+        setStep(stepToValidate);
+        return;
+      }
+    }
     setSaving(true);
     try {
+      const salaryAmount = draft.salary_amount ? Number(draft.salary_amount) : null;
+      const optionalValue = (value) => (mode === 'create' ? value ?? null : value ?? undefined);
       const payload = {
         first_name: draft.first_name.trim(),
         last_name: draft.last_name.trim(),
-        phone: draft.phone.trim(),
-        email: draft.email.trim() || undefined,
+        phone: draft.phone.replace(/[\s()-]/g, ''),
+        email: optionalValue(draft.email.trim() || null),
         employee_code: draft.employee_code.trim(),
         staff_role: draft.staff_role,
-        date_of_birth: draft.date_of_birth || undefined,
-        gender: draft.gender || undefined,
-        blood_group: draft.blood_group || undefined,
-        marital_status: draft.marital_status || undefined,
-        current_address: draft.current_address.trim() || undefined,
-        permanent_address: draft.permanent_address.trim() || undefined,
-        emergency_contact_name: draft.emergency_contact_name.trim() || undefined,
-        emergency_contact_phone: draft.emergency_contact_phone.trim() || undefined,
-        emergency_contact_relation: draft.emergency_contact_relation.trim() || undefined,
-        aadhaar_number: draft.aadhaar_number.replace(/\s+/g, '') || undefined,
-        pan_number: draft.pan_number.toUpperCase() || undefined,
-        voter_id: draft.voter_id.trim() || undefined,
-        driving_license: draft.driving_license.trim() || undefined,
-        bank_account_name: draft.bank_account_name.trim() || undefined,
-        bank_account_number: draft.bank_account_number.trim() || undefined,
-        ifsc_code: draft.ifsc_code.trim() || undefined,
-        bank_name: draft.bank_name.trim() || undefined,
-        branch_name: draft.branch_name.trim() || undefined,
-        upi_id: draft.upi_id.trim() || undefined,
-        joining_date: draft.joining_date || undefined,
-        employment_type: draft.employment_type || undefined,
-        salary_type: draft.salary_type || undefined,
-        salary_amount: draft.salary_amount ? Number(draft.salary_amount) : undefined,
-        pf_enabled: draft.pf_enabled,
-        esi_enabled: draft.esi_enabled,
-        tds_enabled: draft.tds_enabled,
-        shift_preference: draft.shift_preference.trim() || undefined,
-        weekly_off_day: draft.weekly_off_day || undefined,
+        date_of_birth: optionalValue(draft.date_of_birth || null),
+        gender: optionalValue(draft.gender || null),
+        blood_group: optionalValue(draft.blood_group || null),
+        marital_status: optionalValue(draft.marital_status || null),
+        current_address: optionalValue(draft.current_address.trim() || null),
+        permanent_address: optionalValue(draft.permanent_address.trim() || null),
+        emergency_contact_name: optionalValue(draft.emergency_contact_name.trim() || null),
+        emergency_contact_phone: optionalValue(draft.emergency_contact_phone.replace(/[\s()-]/g, '') || null),
+        emergency_contact_relation: optionalValue(draft.emergency_contact_relation.trim() || null),
+        aadhaar_number: optionalValue(draft.aadhaar_number.replace(/\s+/g, '') || null),
+        pan_number: optionalValue(draft.pan_number.toUpperCase() || null),
+        voter_id: optionalValue(draft.voter_id.trim() || null),
+        driving_license: optionalValue(draft.driving_license.trim() || null),
+        bank_account_name: optionalValue(draft.bank_account_name.trim() || null),
+        bank_account_number: optionalValue(draft.bank_account_number.trim() || null),
+        ifsc_code: optionalValue(draft.ifsc_code.trim() || null),
+        bank_name: optionalValue(draft.bank_name.trim() || null),
+        branch_name: optionalValue(draft.branch_name.trim() || null),
+        upi_id: optionalValue(draft.upi_id.trim() || null),
+        joining_date: optionalValue(draft.joining_date || null),
+        employment_type: optionalValue(draft.employment_type || null),
+        salary_type: optionalValue(draft.salary_type || null),
+        monthly_salary: optionalValue(draft.salary_type === 'monthly' ? salaryAmount : null),
+        daily_wage: optionalValue(draft.salary_type === 'daily' ? salaryAmount : null),
+        hourly_rate: optionalValue(draft.salary_type === 'hourly' ? salaryAmount : null),
+        pf_applicable: draft.pf_enabled,
+        esi_applicable: draft.esi_enabled,
+        tds_applicable: draft.tds_enabled,
+        shift_preference: optionalValue(draft.shift_preference.trim() || null),
+        weekly_off_day: optionalValue(draft.weekly_off_day || null),
         qualifications: draft.qualifications.filter((item) => item.degree || item.institution || item.year),
         certifications: draft.certifications.filter((item) => item.name || item.issuer || item.year),
-        years_of_experience: draft.years_of_experience ? Number(draft.years_of_experience) : undefined,
-        previous_employer: draft.previous_employer.trim() || undefined,
+        experience_years: optionalValue(draft.years_of_experience ? Number(draft.years_of_experience) : null),
+        previous_employer: optionalValue(draft.previous_employer.trim() || null),
         skills: draft.skills,
-        username: draft.username.trim(),
-        password: draft.password || undefined,
-        force_password_change: true,
+        username: optionalValue(draft.username.trim() || null),
+        password: optionalValue(draft.password || null),
       };
       const response = mode === 'edit' && initialStaff?.id
         ? await staffApi.update(initialStaff.id, payload)
@@ -615,40 +741,46 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
             {step === 0 ? (
               <div className="staff-form-grid">
                 <label className="staff-form-field">
-                  <span>First name</span>
-                  <input value={draft.first_name} onChange={(event) => updateDraft('first_name', event.target.value)} />
+                  <FieldLabel required>First name</FieldLabel>
+                  <input {...fieldAttributes('first_name')} value={draft.first_name} onChange={(event) => updateDraft('first_name', event.target.value)} />
+                  {fieldError('first_name')}
                 </label>
                 <label className="staff-form-field">
-                  <span>Last name</span>
-                  <input value={draft.last_name} onChange={(event) => updateDraft('last_name', event.target.value)} />
+                  <FieldLabel required>Last name</FieldLabel>
+                  <input {...fieldAttributes('last_name')} value={draft.last_name} onChange={(event) => updateDraft('last_name', event.target.value)} />
+                  {fieldError('last_name')}
                 </label>
                 <label className="staff-form-field">
-                  <span>Phone</span>
-                  <input value={draft.phone} onChange={(event) => updateDraft('phone', event.target.value)} placeholder="+91 9876543210" />
+                  <FieldLabel required>Phone</FieldLabel>
+                  <input {...fieldAttributes('phone')} value={draft.phone} onChange={(event) => updateDraft('phone', event.target.value)} placeholder="+91 9876543210" />
+                  {fieldError('phone')}
                 </label>
                 <label className="staff-form-field">
-                  <span>Email</span>
-                  <input type="email" value={draft.email} onChange={(event) => updateDraft('email', event.target.value)} />
+                  <FieldLabel>Email</FieldLabel>
+                  <input {...fieldAttributes('email')} type="email" value={draft.email} onChange={(event) => updateDraft('email', event.target.value)} />
+                  {fieldError('email')}
                 </label>
                 <label className="staff-form-field">
-                  <span>Employee code</span>
-                  <input value={draft.employee_code} onChange={(event) => updateDraft('employee_code', event.target.value)} />
+                  <FieldLabel required>Employee code</FieldLabel>
+                  <input {...fieldAttributes('employee_code')} value={draft.employee_code} onChange={(event) => updateDraft('employee_code', event.target.value)} />
+                  {fieldError('employee_code')}
                   <small>Suggested from outlet code; uniqueness is enforced server-side.</small>
                 </label>
                 <label className="staff-form-field">
-                  <span>Staff role</span>
-                  <select value={draft.staff_role} onChange={(event) => updateDraft('staff_role', event.target.value)}>
+                  <FieldLabel required>Staff role</FieldLabel>
+                  <select {...fieldAttributes('staff_role')} value={draft.staff_role} onChange={(event) => updateDraft('staff_role', event.target.value)}>
                     {roleOptions.map((role) => <option key={role} value={role}>{staffRoleLabel(role)}</option>)}
                   </select>
+                  {fieldError('staff_role')}
                 </label>
                 <label className="staff-form-field is-wide">
-                  <span>Profile photo</span>
+                  <FieldLabel>Profile photo</FieldLabel>
                   <div className="staff-upload-dropzone">
                     {draft.photo_preview ? <img src={draft.photo_preview} alt="Preview" /> : <Avatar name={`${draft.first_name} ${draft.last_name}`} photoUrl="" className="manager-avatar large" />}
-                    <p>Choose a PNG, JPG, WebP, or SVG portrait.</p>
+                    <p>Choose a PNG, JPG, or WebP portrait.</p>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      accept="image/png,image/jpeg,image/webp"
                       onChange={(event) => {
                         const file = event.target.files?.[0] || null;
                         updateDraft('photo_file', file);
@@ -662,34 +794,36 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
 
             {step === 1 ? (
               <div className="staff-form-grid">
-                <label className="staff-form-field"><span>Date of birth</span><input type="date" value={draft.date_of_birth} onChange={(event) => updateDraft('date_of_birth', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Gender</span><select value={draft.gender} onChange={(event) => updateDraft('gender', event.target.value)}><option value="">Select gender</option>{genderOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
-                <label className="staff-form-field"><span>Blood group</span><select value={draft.blood_group} onChange={(event) => updateDraft('blood_group', event.target.value)}><option value="">Select blood group</option>{bloodOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-                <label className="staff-form-field"><span>Marital status</span><select value={draft.marital_status} onChange={(event) => updateDraft('marital_status', event.target.value)}><option value="">Select status</option>{maritalOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
-                <label className="staff-form-field is-wide"><span>Current address</span><textarea value={draft.current_address} onChange={(event) => updateDraft('current_address', event.target.value)} /></label>
-                <label className="staff-form-field is-wide"><span>Permanent address</span><textarea value={draft.permanent_address} onChange={(event) => updateDraft('permanent_address', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Emergency contact name</span><input value={draft.emergency_contact_name} onChange={(event) => updateDraft('emergency_contact_name', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Emergency contact phone</span><input value={draft.emergency_contact_phone} onChange={(event) => updateDraft('emergency_contact_phone', event.target.value)} /></label>
-                <label className="staff-form-field is-wide"><span>Relation</span><input value={draft.emergency_contact_relation} onChange={(event) => updateDraft('emergency_contact_relation', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Date of birth</FieldLabel><input type="date" value={draft.date_of_birth} onChange={(event) => updateDraft('date_of_birth', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Gender</FieldLabel><select value={draft.gender} onChange={(event) => updateDraft('gender', event.target.value)}><option value="">Select gender</option>{genderOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
+                <label className="staff-form-field"><FieldLabel>Blood group</FieldLabel><select value={draft.blood_group} onChange={(event) => updateDraft('blood_group', event.target.value)}><option value="">Select blood group</option>{bloodOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+                <label className="staff-form-field"><FieldLabel>Marital status</FieldLabel><select value={draft.marital_status} onChange={(event) => updateDraft('marital_status', event.target.value)}><option value="">Select status</option>{maritalOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
+                <label className="staff-form-field is-wide"><FieldLabel>Current address</FieldLabel><textarea value={draft.current_address} onChange={(event) => updateDraft('current_address', event.target.value)} /></label>
+                <label className="staff-form-field is-wide"><FieldLabel>Permanent address</FieldLabel><textarea value={draft.permanent_address} onChange={(event) => updateDraft('permanent_address', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Emergency contact name</FieldLabel><input value={draft.emergency_contact_name} onChange={(event) => updateDraft('emergency_contact_name', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Emergency contact phone</FieldLabel><input {...fieldAttributes('emergency_contact_phone')} value={draft.emergency_contact_phone} onChange={(event) => updateDraft('emergency_contact_phone', event.target.value)} />{fieldError('emergency_contact_phone')}</label>
+                <label className="staff-form-field is-wide"><FieldLabel>Relation</FieldLabel><input value={draft.emergency_contact_relation} onChange={(event) => updateDraft('emergency_contact_relation', event.target.value)} /></label>
               </div>
             ) : null}
 
             {step === 2 ? (
               <div className="staff-form-grid">
                 <label className="staff-form-field">
-                  <span>Aadhaar</span>
-                  <input value={draft.aadhaar_number} onChange={(event) => updateDraft('aadhaar_number', event.target.value.replace(/[^\d\s]/g, '').slice(0, 14))} placeholder="1234 5678 9012" />
+                  <FieldLabel>Aadhaar</FieldLabel>
+                  <input {...fieldAttributes('aadhaar_number')} value={draft.aadhaar_number} onChange={(event) => updateDraft('aadhaar_number', event.target.value.replace(/[^\d\s]/g, '').slice(0, 14))} placeholder="1234 5678 9012" />
+                  {fieldError('aadhaar_number')}
                   <small>Preview: {maskedAadhaarPreview(draft.aadhaar_number)}</small>
                 </label>
                 <label className="staff-form-field">
-                  <span>PAN</span>
-                  <input value={draft.pan_number} onChange={(event) => updateDraft('pan_number', event.target.value.toUpperCase())} placeholder="ABCDE1234F" />
+                  <FieldLabel>PAN</FieldLabel>
+                  <input {...fieldAttributes('pan_number')} value={draft.pan_number} onChange={(event) => updateDraft('pan_number', event.target.value.toUpperCase())} placeholder="ABCDE1234F" />
+                  {fieldError('pan_number')}
                 </label>
-                <label className="staff-form-field"><span>Voter ID</span><input value={draft.voter_id} onChange={(event) => updateDraft('voter_id', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Driving licence</span><input value={draft.driving_license} onChange={(event) => updateDraft('driving_license', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Voter ID</FieldLabel><input value={draft.voter_id} onChange={(event) => updateDraft('voter_id', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Driving licence</FieldLabel><input value={draft.driving_license} onChange={(event) => updateDraft('driving_license', event.target.value)} /></label>
                 <label className="staff-form-field is-wide">
-                  <span>Supporting document upload</span>
-                  <input type="file" accept="image/*,application/pdf" onChange={(event) => updateDraft('document_file', event.target.files?.[0] || null)} />
+                  <FieldLabel>Supporting document upload</FieldLabel>
+                  <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(event) => updateDraft('document_file', event.target.files?.[0] || null)} />
                   <small>{draft.document_file ? draft.document_file.name : 'Upload image or PDF if available.'}</small>
                 </label>
               </div>
@@ -697,20 +831,20 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
 
             {step === 3 ? (
               <div className="staff-form-grid">
-                <label className="staff-form-field"><span>Bank account name</span><input value={draft.bank_account_name} onChange={(event) => updateDraft('bank_account_name', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Bank account number</span><input value={draft.bank_account_number} onChange={(event) => updateDraft('bank_account_number', event.target.value)} /></label>
-                <label className="staff-form-field"><span>IFSC</span><input value={draft.ifsc_code} onChange={(event) => updateDraft('ifsc_code', event.target.value.toUpperCase())} /></label>
-                <label className="staff-form-field"><span>Bank name</span><input value={draft.bank_name} onChange={(event) => updateDraft('bank_name', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Branch</span><input value={draft.branch_name} onChange={(event) => updateDraft('branch_name', event.target.value)} /></label>
-                <label className="staff-form-field"><span>UPI ID</span><input value={draft.upi_id} onChange={(event) => updateDraft('upi_id', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Joining date</span><input type="date" value={draft.joining_date} onChange={(event) => updateDraft('joining_date', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Employment type</span><select value={draft.employment_type} onChange={(event) => updateDraft('employment_type', event.target.value)}>{employmentOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
-                <label className="staff-form-field"><span>Salary type</span><select value={draft.salary_type} onChange={(event) => updateDraft('salary_type', event.target.value)}>{salaryOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
-                <label className="staff-form-field"><span>Salary amount</span><input type="number" min="0" step="0.01" value={draft.salary_amount} onChange={(event) => updateDraft('salary_amount', event.target.value)} /></label>
-                <label className="staff-form-field"><span>Shift preference</span><input value={draft.shift_preference} onChange={(event) => updateDraft('shift_preference', event.target.value)} placeholder="Morning, mid, closing…" /></label>
-                <label className="staff-form-field"><span>Weekly off day</span><select value={draft.weekly_off_day} onChange={(event) => updateDraft('weekly_off_day', event.target.value)}><option value="">Select day</option>{weeklyOffOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+                <label className="staff-form-field"><FieldLabel>Bank account name</FieldLabel><input value={draft.bank_account_name} onChange={(event) => updateDraft('bank_account_name', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Bank account number</FieldLabel><input value={draft.bank_account_number} onChange={(event) => updateDraft('bank_account_number', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>IFSC</FieldLabel><input {...fieldAttributes('ifsc_code')} value={draft.ifsc_code} onChange={(event) => updateDraft('ifsc_code', event.target.value.toUpperCase())} />{fieldError('ifsc_code')}</label>
+                <label className="staff-form-field"><FieldLabel>Bank name</FieldLabel><input value={draft.bank_name} onChange={(event) => updateDraft('bank_name', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Branch</FieldLabel><input value={draft.branch_name} onChange={(event) => updateDraft('branch_name', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>UPI ID</FieldLabel><input {...fieldAttributes('upi_id')} value={draft.upi_id} onChange={(event) => updateDraft('upi_id', event.target.value)} />{fieldError('upi_id')}</label>
+                <label className="staff-form-field"><FieldLabel>Joining date</FieldLabel><input type="date" value={draft.joining_date} onChange={(event) => updateDraft('joining_date', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Employment type</FieldLabel><select value={draft.employment_type} onChange={(event) => updateDraft('employment_type', event.target.value)}>{employmentOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
+                <label className="staff-form-field"><FieldLabel>Salary type</FieldLabel><select value={draft.salary_type} onChange={(event) => updateDraft('salary_type', event.target.value)}>{salaryOptions.map((item) => <option key={item} value={item}>{staffRoleLabel(item)}</option>)}</select></label>
+                <label className="staff-form-field"><FieldLabel>Salary amount</FieldLabel><input {...fieldAttributes('salary_amount')} type="number" min="0" step="0.01" value={draft.salary_amount} onChange={(event) => updateDraft('salary_amount', event.target.value)} />{fieldError('salary_amount')}</label>
+                <label className="staff-form-field"><FieldLabel>Shift preference</FieldLabel><input value={draft.shift_preference} onChange={(event) => updateDraft('shift_preference', event.target.value)} placeholder="Morning, mid, closing…" /></label>
+                <label className="staff-form-field"><FieldLabel>Weekly off day</FieldLabel><select value={draft.weekly_off_day} onChange={(event) => updateDraft('weekly_off_day', event.target.value)}><option value="">Select day</option>{weeklyOffOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
                 <div className="staff-form-field is-wide">
-                  <span>PF / ESI / TDS</span>
+                  <FieldLabel>PF / ESI / TDS</FieldLabel>
                   <div className="staff-toggle-row">
                     <label className="staff-skill-chip"><input type="checkbox" checked={draft.pf_enabled} onChange={(event) => updateDraft('pf_enabled', event.target.checked)} /> PF</label>
                     <label className="staff-skill-chip"><input type="checkbox" checked={draft.esi_enabled} onChange={(event) => updateDraft('esi_enabled', event.target.checked)} /> ESI</label>
@@ -729,9 +863,9 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
                   </header>
                   {draft.qualifications.map((item, index) => (
                     <div className="staff-form-grid" key={`qualification-row-${index}`}>
-                      <label className="staff-form-field"><span>Degree</span><input value={item.degree} onChange={(event) => updateRepeatRow('qualifications', index, 'degree', event.target.value)} /></label>
-                      <label className="staff-form-field"><span>Institution</span><input value={item.institution} onChange={(event) => updateRepeatRow('qualifications', index, 'institution', event.target.value)} /></label>
-                      <label className="staff-form-field"><span>Year</span><input value={item.year} onChange={(event) => updateRepeatRow('qualifications', index, 'year', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Degree</FieldLabel><input value={item.degree} onChange={(event) => updateRepeatRow('qualifications', index, 'degree', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Institution</FieldLabel><input value={item.institution} onChange={(event) => updateRepeatRow('qualifications', index, 'institution', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Year</FieldLabel><input value={item.year} onChange={(event) => updateRepeatRow('qualifications', index, 'year', event.target.value)} /></label>
                       <button type="button" className="staff-inline-button" onClick={() => removeRepeatRow('qualifications', index)} disabled={draft.qualifications.length === 1}>Remove</button>
                     </div>
                   ))}
@@ -744,19 +878,19 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
                   </header>
                   {draft.certifications.map((item, index) => (
                     <div className="staff-form-grid" key={`certification-row-${index}`}>
-                      <label className="staff-form-field"><span>Name</span><input value={item.name} onChange={(event) => updateRepeatRow('certifications', index, 'name', event.target.value)} /></label>
-                      <label className="staff-form-field"><span>Issuer</span><input value={item.issuer} onChange={(event) => updateRepeatRow('certifications', index, 'issuer', event.target.value)} /></label>
-                      <label className="staff-form-field"><span>Year</span><input value={item.year} onChange={(event) => updateRepeatRow('certifications', index, 'year', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Name</FieldLabel><input value={item.name} onChange={(event) => updateRepeatRow('certifications', index, 'name', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Issuer</FieldLabel><input value={item.issuer} onChange={(event) => updateRepeatRow('certifications', index, 'issuer', event.target.value)} /></label>
+                      <label className="staff-form-field"><FieldLabel>Year</FieldLabel><input value={item.year} onChange={(event) => updateRepeatRow('certifications', index, 'year', event.target.value)} /></label>
                       <button type="button" className="staff-inline-button" onClick={() => removeRepeatRow('certifications', index)} disabled={draft.certifications.length === 1}>Remove</button>
                     </div>
                   ))}
                 </section>
 
                 <div className="staff-form-grid">
-                  <label className="staff-form-field"><span>Years of experience</span><input type="number" min="0" step="0.1" value={draft.years_of_experience} onChange={(event) => updateDraft('years_of_experience', event.target.value)} /></label>
-                  <label className="staff-form-field"><span>Previous employer</span><input value={draft.previous_employer} onChange={(event) => updateDraft('previous_employer', event.target.value)} /></label>
+                  <label className="staff-form-field"><FieldLabel>Years of experience</FieldLabel><input {...fieldAttributes('years_of_experience')} type="number" min="0" step="0.1" value={draft.years_of_experience} onChange={(event) => updateDraft('years_of_experience', event.target.value)} />{fieldError('years_of_experience')}</label>
+                  <label className="staff-form-field"><FieldLabel>Previous employer</FieldLabel><input value={draft.previous_employer} onChange={(event) => updateDraft('previous_employer', event.target.value)} /></label>
                   <label className="staff-form-field is-wide">
-                    <span>Skills</span>
+                    <FieldLabel>Skills</FieldLabel>
                     <div className="staff-inline-actions">
                       <input value={draft.skill_input} onChange={(event) => updateDraft('skill_input', event.target.value)} placeholder="Add a skill and press Add" />
                       <button type="button" className="staff-inline-button" onClick={addSkill}>Add</button>
@@ -773,15 +907,16 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
 
             {step === 5 ? (
               <div className="staff-form-grid">
-                <label className="staff-form-field"><span>Username</span><input value={draft.username} onChange={(event) => updateDraft('username', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Username</FieldLabel><input {...fieldAttributes('username')} value={draft.username} onChange={(event) => updateDraft('username', event.target.value)} />{fieldError('username')}</label>
                 <label className="staff-form-field">
-                  <span>Password</span>
+                  <FieldLabel>Password</FieldLabel>
                   <div className="staff-inline-actions">
-                    <input type="password" value={draft.password} onChange={(event) => updateDraft('password', event.target.value)} />
+                    <input {...fieldAttributes('password')} type="password" value={draft.password} onChange={(event) => updateDraft('password', event.target.value)} />
                     <button type="button" className="staff-inline-button" onClick={() => { const generated = randomPassword(); updateDraft('password', generated); updateDraft('confirm_password', generated); }}>Auto-generate</button>
                   </div>
+                  {fieldError('password')}
                 </label>
-                <label className="staff-form-field"><span>Confirm password</span><input type="password" value={draft.confirm_password} onChange={(event) => updateDraft('confirm_password', event.target.value)} /></label>
+                <label className="staff-form-field"><FieldLabel>Confirm password</FieldLabel><input {...fieldAttributes('confirm_password')} type="password" value={draft.confirm_password} onChange={(event) => updateDraft('confirm_password', event.target.value)} />{fieldError('confirm_password')}</label>
                 <label className="staff-form-field">
                   <span>Force password change</span>
                   <input type="text" value="Enabled on first login" disabled readOnly />
@@ -789,7 +924,11 @@ function StaffWizardModal({ mode, outletCode, initialStaff, onClose, onSaved }) 
                 <div className="staff-form-field is-wide staff-password-meter">
                   <span>Password strength</span>
                   <div className="staff-password-meter-bar" style={{ '--password-strength': `${Math.round(strength.score * 100)}%` }}><i aria-hidden="true" /></div>
-                  <small>{strength.label}. Staff will be able to log in immediately with these credentials.</small>
+                  <small>
+                    {draft.password
+                      ? `${strength.label}. Staff can sign in with this password.`
+                      : 'Leave blank to have the server generate a secure password.'}
+                  </small>
                 </div>
               </div>
             ) : null}

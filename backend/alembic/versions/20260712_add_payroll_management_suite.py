@@ -7,6 +7,7 @@ Create Date: 2026-07-12 00:15:00.000000
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -16,10 +17,18 @@ branch_labels = None
 depends_on = None
 
 
-payroll_run_status_enum = sa.Enum("Draft", "Ready", "Approved", "Locked", name="payrollrunstatus")
-advance_status_enum = sa.Enum("Pending", "Approved", "Rejected", "Disbursed", name="advancestatus")
-reimbursement_status_enum = sa.Enum("Pending", "Approved", "Rejected", "Paid", name="reimbursementstatus")
-payroll_dispute_status_enum = sa.Enum("Open", "Resolved", name="payrolldisputestatus")
+payroll_run_status_enum = postgresql.ENUM(
+    "Draft", "Ready", "Approved", "Locked", name="payrollrunstatus", create_type=False
+)
+advance_status_enum = postgresql.ENUM(
+    "Pending", "Approved", "Rejected", "Disbursed", name="advancestatus", create_type=False
+)
+reimbursement_status_enum = postgresql.ENUM(
+    "Pending", "Approved", "Rejected", "Paid", name="reimbursementstatus", create_type=False
+)
+payroll_dispute_status_enum = postgresql.ENUM(
+    "Open", "Resolved", name="payrolldisputestatus", create_type=False
+)
 
 
 def upgrade() -> None:
@@ -36,8 +45,8 @@ def upgrade() -> None:
         "earning_heads",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("name", sa.String(length=100), nullable=False, unique=True),
-        sa.Column("is_fixed", sa.Boolean(), nullable=False, server_default=sa.text("1")),
-        sa.Column("taxable", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_fixed", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("taxable", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
 
@@ -63,7 +72,7 @@ def upgrade() -> None:
         sa.Column("ifsc", sa.String(length=20), nullable=True),
         sa.Column("upi_id", sa.String(length=100), nullable=True),
         sa.Column("date_of_joining", sa.Date(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )

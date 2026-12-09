@@ -28,7 +28,7 @@ def upgrade():
         sa.Column('ifsc_code', sa.String(length=20), nullable=False),
         sa.Column('bank_name', sa.String(length=255), nullable=False),
         sa.Column('upi_id', sa.String(length=100), nullable=False),
-        sa.Column('is_active', sa.Boolean(), nullable=False, server_default='1'),
+        sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column('created_at', sa.DateTime(), nullable=False, server_default=sa.text('CURRENT_TIMESTAMP')),
         sa.Column('updated_at', sa.DateTime(), nullable=False, server_default=sa.text('CURRENT_TIMESTAMP')),
         sa.PrimaryKeyConstraint('id'),

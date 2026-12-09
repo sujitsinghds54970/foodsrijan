@@ -25,7 +25,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=150), nullable=False, unique=True),
         sa.Column("slug", sa.String(length=120), nullable=False, unique=True),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
@@ -38,7 +38,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=150), nullable=False),
         sa.Column("slug", sa.String(length=120), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
@@ -52,7 +52,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("code", sa.String(length=50), nullable=True),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_departments_id"), "departments", ["id"], unique=False)
@@ -77,8 +77,8 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=100), nullable=False),
         sa.Column("slug", sa.String(length=100), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
-        sa.Column("is_system_role", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("is_system_role", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_roles_id"), "roles", ["id"], unique=False)
@@ -95,7 +95,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id"), primary_key=True, nullable=False),
         sa.Column("company_id", sa.Integer(), sa.ForeignKey("companies.id"), primary_key=True, nullable=False),
         sa.Column("role_id", sa.Integer(), sa.ForeignKey("roles.id"), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
 
@@ -107,7 +107,7 @@ def upgrade() -> None:
         sa.Column("company_id", sa.Integer(), sa.ForeignKey("companies.id"), nullable=True),
         sa.Column("brand_id", sa.Integer(), sa.ForeignKey("brands.id"), nullable=True),
         sa.Column("branch_id", sa.Integer(), sa.ForeignKey("branches.id"), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_user_roles_id"), "user_roles", ["id"], unique=False)
@@ -125,7 +125,7 @@ def upgrade() -> None:
         sa.Column("address", sa.Text(), nullable=True),
         sa.Column("gstin", sa.String(length=80), nullable=True),
         sa.Column("payment_terms", sa.String(length=120), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
@@ -136,7 +136,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("current_company_id", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("company_id", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("brand_id", sa.Integer(), nullable=True))
-        batch_op.add_column(sa.Column("is_super_admin", sa.Boolean(), nullable=False, server_default=sa.text("0")))
+        batch_op.add_column(sa.Column("is_super_admin", sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.create_foreign_key("fk_users_current_company_id_companies", "companies", ["current_company_id"], ["id"])
         batch_op.create_foreign_key("fk_users_company_id_companies", "companies", ["company_id"], ["id"])
         batch_op.create_foreign_key("fk_users_brand_id_brands", "brands", ["brand_id"], ["id"])

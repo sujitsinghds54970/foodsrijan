@@ -13,6 +13,8 @@ import {
 import { apiErrorMessage } from '../../../services/companyManagementApi';
 import managerApi from '../../../services/managerApi';
 import { resolveAssetUrl, superCeoProfileApi } from '../../../services/superCeoProfileApi';
+import CredentialManagement from '../../../components/security/CredentialManagement';
+import WebAuthnEnrollment from '../../../components/security/WebAuthnEnrollment';
 
 const BASE_PATH = '/manager/profile';
 const DEFAULT_TAB = 'about';
@@ -304,7 +306,7 @@ export default function ManagerProfilePage() {
               <div className="manager-profile-photo-copy">
                 <strong>{displayName}</strong>
                 <span>{workspace.manager.role_label}</span>
-                <small>PNG, JPG, WebP or SVG, up to 5 MB.</small>
+                <small>PNG, JPG, or WebP, up to 5 MB.</small>
                 <button type="button" className="exec-button exec-button-secondary" onClick={() => inputRef.current?.click()} disabled={uploadingPhoto}>
                   {uploadingPhoto ? 'Uploading…' : draft.photo_url ? 'Replace profile photo' : 'Upload profile photo'}
                 </button>
@@ -312,7 +314,7 @@ export default function ManagerProfilePage() {
                   ref={inputRef}
                   className="exec-visually-hidden"
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     if (file) void uploadProfilePhoto(file);
@@ -427,6 +429,8 @@ export default function ManagerProfilePage() {
           <p className="manager-note">If you need a password reset or role change, contact your Company CEO.</p>
         </section>
       </div>
+      <CredentialManagement />
+      <WebAuthnEnrollment />
     </section>
   ) : activeTabId === 'preferences' ? (
     <section id="manager-profile-tabpanel" role="tabpanel" aria-labelledby={`manager-profile-tab-${activeTabId}`} tabIndex={0} className="exec-profile-panel exec-profile-panel-content">

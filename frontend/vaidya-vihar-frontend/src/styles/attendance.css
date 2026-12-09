@@ -15,6 +15,45 @@
 .attendance-clock-row { display: grid; gap: 18px; justify-items: start; }
 .attendance-clock-row .manager-stat-list { width: 100%; }
 .attendance-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; color: var(--exec-text-secondary); }
+.attendance-camera-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .72);
+}
+.attendance-camera-modal { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; }
+.attendance-camera-preview {
+  display: grid;
+  min-height: 240px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0f172a;
+  color: #fff;
+}
+.attendance-camera-preview video,
+.attendance-camera-preview img { width: 100%; max-height: 55vh; object-fit: cover; }
+.attendance-camera-preview video[hidden] { display: none; }
+.attendance-camera-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.attendance-camera-note { margin: 12px 0 0; color: var(--exec-text-secondary); font-size: .85rem; }
+.attendance-camera-error { color: #b91c1c; font-weight: 600; }
+.attendance-live-identity { display: flex; align-items: center; gap: 12px; }
+.attendance-live-identity > img { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; object-fit: cover; }
+.attendance-selfie-error,
+.attendance-selfie-loading { max-width: 90px; color: var(--exec-text-secondary); font-size: .75rem; }
+.attendance-review-selfie {
+  width: min(100%, 360px);
+  max-height: 240px;
+  object-fit: contain;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: 12px;
+  background: #0f172a;
+}
+.attendance-review-item { align-items: flex-start; }
+.attendance-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .attendance-links a, .attendance-clock-row button { transition: none; animation: none; }
 }

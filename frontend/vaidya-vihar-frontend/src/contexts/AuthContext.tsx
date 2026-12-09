@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import axios, { AxiosHeaders } from 'axios';
 import toast from 'react-hot-toast';
+import { authenticatePasswordlesslyWithBiometric, authenticateWithBiometric } from '../services/webauthn';
 
 interface User {
   id: number;
@@ -41,6 +42,11 @@ interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   login: (username: string, password: string) => Promise<boolean>;
+  loginWithAccessToken: (accessToken: string) => Promise<boolean>;
+  loginWithBiometric: (username: string) => Promise<boolean>;
+  biometricRequired: boolean;
+  completeBiometricLogin: () => Promise<boolean>;
+  cancelBiometricLogin: () => void;
   logout: () => void;
   token: string | null;
 }
@@ -59,13 +65,14 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = window.location.origin;
 console.log('[AUTH_DEBUG] API_BASE_FIXED', API_BASE);
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [biometricChallengeToken, setBiometricChallengeToken] = useState<string | null>(null);
   const lastNetworkToastAtRef = useRef(0);
 
   // Configure axios defaults and restore auth state on mount
@@ -176,7 +183,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             lastNetworkToastAtRef.current = now;
             toast.error(
               isConnectionRefused
-                ? 'Backend is not running on 127.0.0.1:8000. Start it using ./start_backend.sh'
+                ? 'Backend is not running on this site. Start the backend service and try again.'
                 : 'Network Error: Unable to reach backend API', {
               id: 'backend-network-error',
             });
@@ -221,6 +228,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       localStorage.removeItem('user');
       setToken(null);
       setUser(null);
+      setBiometricChallengeToken(null);
 
       const formData = new FormData();
       formData.append('username', normalizedUsername);
@@ -242,6 +250,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           return data;
         }],
       });
+
+      if (response.data?.requires_biometric === true) {
+        const temporaryToken = response.data?.temporary_token;
+        if (typeof temporaryToken !== 'string' || !temporaryToken) {
+          throw new Error('The server did not return a valid biometric challenge.');
+        }
+        setBiometricChallengeToken(temporaryToken);
+        toast('Password verified. Complete biometric verification to continue.');
+        return false;
+      }
 
       const { access_token } = response.data;
 
@@ -320,9 +338,88 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const loginWithAccessToken = async (accessToken: string): Promise<boolean> => {
+    try {
+      delete axios.defaults.headers.common['Authorization'];
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setToken(null);
+      setUser(null);
+
+      setToken(accessToken);
+      localStorage.setItem('token', accessToken);
+      axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+      const response = await axios.get(`${API_BASE}/api/auth/me`);
+      const verifiedUser = response.data;
+      if (!verifiedUser?.role) {
+        throw new Error('User role missing in profile response');
+      }
+
+      const activeCompanyId = Number(verifiedUser.current_company_id ?? verifiedUser.company_id ?? 0) || null;
+      const companies = Array.isArray(verifiedUser.companies) ? verifiedUser.companies : [];
+      if (companies.length) {
+        const normalizedCompanies = companies.map((company: any) => ({
+          id: Number(company.company_id ?? company.id ?? 0),
+          name: company.name || company.company_name || 'Company',
+          slug: company.slug || (company.name || company.company_name || 'company').toLowerCase().replace(/\s+/g, '-'),
+          is_active: company.is_active ?? true,
+        })).filter((company: any) => company.id);
+        if (normalizedCompanies.length) {
+          localStorage.setItem('workspace.companies', JSON.stringify(normalizedCompanies));
+          const selectedCompany = normalizedCompanies.find((company: any) => Number(company.id) === Number(activeCompanyId)) || normalizedCompanies[0];
+          if (selectedCompany) localStorage.setItem('workspace.companyId', String(selectedCompany.id));
+        }
+      }
+
+      setUser(verifiedUser);
+      localStorage.setItem('user', JSON.stringify(verifiedUser));
+      window.dispatchEvent(new CustomEvent('workspace:user-updated', { detail: verifiedUser }));
+      toast.success('Biometric login successful!');
+      return true;
+    } catch (error: any) {
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      delete axios.defaults.headers.common['Authorization'];
+      toast.error(error?.response?.data?.detail || error?.message || 'Biometric login failed.');
+      return false;
+    }
+  };
+
+  const completeBiometricLogin = async (): Promise<boolean> => {
+    if (!biometricChallengeToken) {
+      toast.error('Sign in with your password before biometric verification.');
+      return false;
+    }
+    try {
+      const accessToken = await authenticateWithBiometric(biometricChallengeToken);
+      const authenticated = await loginWithAccessToken(accessToken);
+      setBiometricChallengeToken(null);
+      return authenticated;
+    } catch (error: any) {
+      toast.error(error?.message || 'Biometric verification failed.');
+      return false;
+    }
+  };
+
+  const loginWithBiometric = async (username: string): Promise<boolean> => {
+    try {
+      const accessToken = await authenticatePasswordlesslyWithBiometric(username);
+      return await loginWithAccessToken(accessToken);
+    } catch (error: any) {
+      toast.error(error?.message || 'Biometric login failed.');
+      return false;
+    }
+  };
+
+  const cancelBiometricLogin = () => setBiometricChallengeToken(null);
+
   const logout = () => {
     setUser(null);
     setToken(null);
+    setBiometricChallengeToken(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('workspace.companyId');
@@ -341,6 +438,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isAuthenticated: !!user,
     loading,
     login,
+    loginWithAccessToken,
+    loginWithBiometric,
+    biometricRequired: Boolean(biometricChallengeToken),
+    completeBiometricLogin,
+    cancelBiometricLogin,
     logout,
     token,
   };

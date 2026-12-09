@@ -660,7 +660,7 @@ export default function CeoOverview() {
               )}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 className="w-full text-xs text-slate-600"
                 onChange={(event) =>
                   setAssetFiles((prev) => ({ ...prev, [asset.id]: event.target.files?.[0] || null }))

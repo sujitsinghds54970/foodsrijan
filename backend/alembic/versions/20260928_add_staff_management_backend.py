@@ -17,7 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 USER_STAFF_COLUMNS = (
-    sa.Column("is_staff", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_staff", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("staff_role", sa.String(length=40), nullable=True),
     sa.Column("employee_code", sa.String(length=40), nullable=True),
     sa.Column("manager_id", sa.Integer(), sa.ForeignKey("users.id", name="fk_users_manager_id_users"), nullable=True),
@@ -52,15 +52,15 @@ USER_STAFF_COLUMNS = (
     sa.Column("hourly_rate", sa.DECIMAL(12, 2), nullable=True),
     sa.Column("shift_preference", sa.String(length=100), nullable=True),
     sa.Column("weekly_off_day", sa.String(length=20), nullable=True),
-    sa.Column("pf_applicable", sa.Boolean(), nullable=False, server_default=sa.text("0")),
-    sa.Column("esi_applicable", sa.Boolean(), nullable=False, server_default=sa.text("0")),
-    sa.Column("tds_applicable", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("pf_applicable", sa.Boolean(), nullable=False, server_default=sa.false()),
+    sa.Column("esi_applicable", sa.Boolean(), nullable=False, server_default=sa.false()),
+    sa.Column("tds_applicable", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("deactivated_at", sa.DateTime(), nullable=True),
     sa.Column("deactivated_reason", sa.Text(), nullable=True),
     sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id", name="fk_users_created_by_users"), nullable=True),
     sa.Column("updated_at", sa.DateTime(), nullable=True),
     sa.Column("deleted_at", sa.DateTime(), nullable=True),
-    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()),
 )
 
 

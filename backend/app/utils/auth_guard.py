@@ -1,11 +1,9 @@
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+from jose import JWTError
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
-
-SECRET_KEY = "your_secret_key_here"
-ALGORITHM = "HS256"
+from app.utils.auth_system import decode_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 
@@ -20,7 +18,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     from app.models.user import User
 
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
         username = payload.get("sub")
         role = payload.get("role")
         if username is None or role is None:
@@ -35,14 +33,13 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
-from app.utils.auth import SECRET_KEY, ALGORITHM
+from app.utils.auth_system import decode_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 def get_current_user(token: str = Depends(oauth2_scheme)):
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
         return payload
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
@@ -53,4 +50,3 @@ def require_role(role: str):
             raise HTTPException(status_code=403, detail="Access denied")
         return user
     return role_checker
-

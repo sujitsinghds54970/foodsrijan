@@ -443,6 +443,24 @@
 .digital-record-form { display: grid; gap: 10px; margin-top: 14px; }
 .digital-record-form label { display: grid; gap: 7px; color: var(--exec-text-muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
 .digital-record-form textarea { resize: vertical; min-height: 150px; font-family: var(--font-mono); }
+.digital-operational-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.digital-operational-form label { display: grid; align-content: start; gap: 7px; color: var(--exec-text-muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.digital-operational-form textarea { resize: vertical; min-height: 74px; }
+.digital-operational-actions { display: flex; align-items: end; gap: 8px; }
+.digital-operational-list { display: grid; gap: 10px; margin-top: 16px; }
+.digital-operational-card { padding: 14px; border: 1px solid var(--exec-border-soft); border-radius: 12px; }
+.digital-operational-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.digital-operational-card-header > div { display: flex; gap: 6px; }
+.digital-operational-card-header strong { color: var(--exec-text-hero); }
+.digital-operational-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
+.digital-operational-card dl > div { min-width: 0; }
+.digital-operational-card dt { color: var(--exec-text-muted); font-size: 10px; text-transform: uppercase; }
+.digital-operational-card dd { margin: 4px 0 0; color: var(--exec-text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width: 980px) {
   .digital-reach-layout { grid-template-columns: 1fr; }
   .digital-reach-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -450,6 +468,8 @@
   .digital-account-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .digital-account-row { grid-template-columns: minmax(160px, 1fr) auto auto; }
   .digital-account-row > div:nth-child(2) { display: none; }
+  .digital-operational-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .digital-operational-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
   .digital-reach-nav { grid-template-columns: 1fr; }
@@ -458,6 +478,9 @@
   .digital-account-row { grid-template-columns: 1fr auto; }
   .digital-account-row > div:nth-child(2),
   .digital-account-row a { display: none; }
+  .digital-operational-form,
+  .digital-operational-card dl { grid-template-columns: 1fr; }
+  .digital-operational-card-header { align-items: flex-start; flex-direction: column; }
 }
 
 @media (prefers-reduced-motion: reduce) {

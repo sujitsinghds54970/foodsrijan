@@ -1,6 +1,6 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
+from sqlalchemy import engine_from_config, inspect, text
 from sqlalchemy import pool
 from dotenv import load_dotenv
 import os
@@ -74,6 +74,25 @@ from app.models.payroll import (
     StaffSalaryConfig,
     StaffTaxDeclaration,
 )
+from app.models.training import (
+    Assessment,
+    AssessmentResult,
+    Badge,
+    Certification,
+    CompetencyFramework,
+    Course,
+    CourseCompetency,
+    CourseModule,
+    EmployeeCompetency,
+    ProgramCourse,
+    TrainingAssignment,
+    TrainingAutomationRule,
+    TrainingCategory,
+    TrainingProgram,
+    TrainingProgress,
+    TrainingSession,
+    UserBadge,
+)
 
 target_metadata = Base.metadata
 
@@ -121,6 +140,25 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        if connection.dialect.name == "postgresql":
+            with connection.begin():
+                if inspect(connection).has_table("alembic_version"):
+                    connection.execute(
+                        text(
+                            "ALTER TABLE alembic_version "
+                            "ALTER COLUMN version_num TYPE VARCHAR(128)"
+                        )
+                    )
+                else:
+                    connection.execute(
+                        text(
+                            "CREATE TABLE alembic_version ("
+                            "version_num VARCHAR(128) NOT NULL, "
+                            "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)"
+                            ")"
+                        )
+                    )
+
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

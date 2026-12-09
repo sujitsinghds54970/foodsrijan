@@ -45,17 +45,17 @@ def _tokens(primary="#D6A84F"):
 
 def _seed_existing_schema(connection) -> None:
     for key, name in PROFILE_TYPES:
-        connection.execute(sa.text("INSERT INTO profile_types (code, name, description, is_active, created_at) SELECT :code, :name, :description, 1, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM profile_types WHERE code = :code)"), {"code": key, "name": name, "description": f"System profile type: {name}"})
+        connection.execute(sa.text("INSERT INTO profile_types (code, name, description, is_active, created_at) SELECT :code, :name, :description, TRUE, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM profile_types WHERE code = :code)"), {"code": key, "name": name, "description": f"System profile type: {name}"})
     profile_rows = []
     for key, _ in PROFILE_TYPES:
         row = connection.execute(sa.text("SELECT id, code FROM profile_types WHERE code = :code"), {"code": key}).first()
         if row:
             profile_rows.append(row)
     for profile_id, key in profile_rows:
-        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE profile_type_id = :profile_id AND is_default = 1)"), {"profile_id": profile_id, "name": f"{key.replace('_', ' ').title()} Default", "slug": f"{key}-default"})
+        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE profile_type_id = :profile_id AND is_default IS TRUE)"), {"profile_id": profile_id, "name": f"{key.replace('_', ' ').title()} Default", "slug": f"{key}-default"})
     for name, slug in [("Executive Gold", "executive-gold"), ("Modern Minimal", "modern-minimal"), ("Warm Hospitality", "warm-hospitality"), ("Dark Command", "dark-command")]:
         profile_id = profile_rows[0][0]
-        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE slug = :slug)"), {"profile_id": profile_id, "name": name, "slug": slug})
+        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE slug = :slug)"), {"profile_id": profile_id, "name": name, "slug": slug})
     token_json = '{"color": {"semantic": {"primary": "#8B5E17", "secondary": "#8C78F5", "accent": "#57C7F2", "success": "#56C58A", "warning": "#E8A24A", "danger": "#E87986"}, "surface": {"default": "#090B14"}, "text": {"primary": "#FFF9EC", "secondary": "#D2CFD8"}}}'
     for theme_id, in connection.execute(sa.text("SELECT id FROM themes WHERE current_version_id IS NULL")).fetchall():
         version_id = connection.execute(sa.text("INSERT INTO theme_versions (theme_id, version_number, status, tokens, schema_version, contrast_report, change_summary, created_at, published_at) VALUES (:theme_id, 1, 'published', :tokens, '1.0', :report, 'Initial seeded theme', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id"), {"theme_id": theme_id, "tokens": token_json, "report": '{"passed": true, "failures": []}'}).scalar_one()
@@ -77,7 +77,7 @@ def upgrade() -> None:
         sa.Column("slug", sa.String(180), nullable=False),
         sa.Column("parent_theme_id", sa.Integer(), sa.ForeignKey("themes.id"), nullable=True),
         sa.Column("status", sa.String(20), nullable=False, server_default="draft"),
-        sa.Column("is_default", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column("is_default", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("current_version_id", sa.Integer(), nullable=True),
         sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
         sa.Column("updated_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
@@ -123,7 +123,7 @@ def upgrade() -> None:
         sa.Column("branch_id", sa.Integer(), sa.ForeignKey("branches.id"), nullable=True),
         sa.Column("department_id", sa.Integer(), sa.ForeignKey("departments.id"), nullable=True),
         sa.Column("priority", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("starts_at", sa.DateTime(), nullable=True),
         sa.Column("ends_at", sa.DateTime(), nullable=True),
         sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
@@ -136,17 +136,17 @@ def upgrade() -> None:
 
     connection = op.get_bind()
     for key, name in PROFILE_TYPES:
-        connection.execute(sa.text("INSERT INTO profile_types (code, name, description, is_active, created_at) SELECT :code, :name, :description, 1, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM profile_types WHERE code = :code)"), {"code": key, "name": name, "description": f"System profile type: {name}"})
+        connection.execute(sa.text("INSERT INTO profile_types (code, name, description, is_active, created_at) SELECT :code, :name, :description, TRUE, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM profile_types WHERE code = :code)"), {"code": key, "name": name, "description": f"System profile type: {name}"})
     profile_rows = []
     for key, _ in PROFILE_TYPES:
         row = connection.execute(sa.text("SELECT id, code FROM profile_types WHERE code = :code"), {"code": key}).first()
         if row:
             profile_rows.append(row)
     for profile_id, key in profile_rows:
-        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE profile_type_id = :profile_id AND is_default = 1)"), {"profile_id": profile_id, "name": f"{key.replace('_', ' ').title()} Default", "slug": f"{key}-default"})
+        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) SELECT :profile_id, :name, :slug, 'published', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM themes WHERE profile_type_id = :profile_id AND is_default IS TRUE)"), {"profile_id": profile_id, "name": f"{key.replace('_', ' ').title()} Default", "slug": f"{key}-default"})
     for name, slug, primary in [("Executive Gold", "executive-gold", "#D6A84F"), ("Modern Minimal", "modern-minimal", "#4F46E5"), ("Warm Hospitality", "warm-hospitality", "#EA580C"), ("Dark Command", "dark-command", "#8C78F5")]:
         profile_id = profile_rows[0][0]
-        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) VALUES (:profile_id, :name, :slug, 'published', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"), {"profile_id": profile_id, "name": name, "slug": slug})
+        connection.execute(sa.text("INSERT INTO themes (profile_type_id, name, slug, status, is_default, created_at, updated_at) VALUES (:profile_id, :name, :slug, 'published', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"), {"profile_id": profile_id, "name": name, "slug": slug})
     themes = connection.execute(sa.text("SELECT id, profile_type_id FROM themes")).fetchall()
     for theme_id, _ in themes:
         version_id = connection.execute(sa.text("INSERT INTO theme_versions (theme_id, version_number, status, tokens, schema_version, contrast_report, change_summary, created_at, published_at) VALUES (:theme_id, 1, 'published', :tokens, '1.0', :report, 'Initial seeded theme', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) RETURNING id"), {"theme_id": theme_id, "tokens": '{"color": {"semantic": {"primary": "#8B5E17", "secondary": "#8C78F5", "accent": "#57C7F2", "success": "#56C58A", "warning": "#E8A24A", "danger": "#E87986"}, "surface": {"default": "#090B14"}, "text": {"primary": "#FFF9EC", "secondary": "#D2CFD8"}}}', "report": '{"passed": true, "failures": []}'}).scalar_one()

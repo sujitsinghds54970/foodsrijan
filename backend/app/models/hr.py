@@ -10,7 +10,7 @@ Leave management and HR module:
 
 from sqlalchemy import Column, Integer, String, Float, Date, DateTime, Boolean, ForeignKey, Text, Enum as SQLEnum, DECIMAL, JSON
 from sqlalchemy.types import TypeDecorator
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, synonym
 from datetime import datetime
 from app.database import Base
 import enum
@@ -501,6 +501,7 @@ class StaffProfile(Base):
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     staff_employee_id = Column(String(30), nullable=False, unique=True)
+    staff_id = synonym("staff_employee_id")
     photo_path = Column(String, nullable=True)
     department = Column(String, nullable=True)
     specialization = Column(String, nullable=True)
@@ -568,6 +569,7 @@ class StaffAttendanceLog(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     StaffEmployee_profile_id = Column(Integer, ForeignKey("staff_profiles.id"), nullable=False)
+    staff_profile_id = synonym("StaffEmployee_profile_id")
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
     date = Column(Date, nullable=True)
     attendance_date = Column(DateTime, nullable=False)

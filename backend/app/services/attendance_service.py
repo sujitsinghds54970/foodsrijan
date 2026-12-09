@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.attendance import (
-    AttendanceCorrectionRequest, AttendanceRecord, LeaveRequest,
+    AttendanceCorrectionRequest, AttendancePunchRecord, AttendanceRecord, LeaveRequest,
     OutletGeoFence, Shift, StaffShiftAssignment,
 )
 from app.services.outlet_service import emit, write_audit
@@ -63,21 +63,49 @@ def scoped_request(db: Session, model, company_id: int, outlet_id: int, request_
 
 
 def punch(db: Session, actor, outlet, request: Request, *, kind: str, latitude: float, longitude: float,
-          accuracy_meters: float, device_id: str, mock_location: bool) -> AttendanceRecord:
+          accuracy_meters: float, device_id: str, mock_location: bool, selfie_url: str) -> AttendanceRecord:
     now = utc_now()
     work_date = local_date(now, outlet.timezone)
-    fence = db.query(OutletGeoFence).filter_by(company_id=actor.company_id, outlet_id=outlet.id, enabled=True).first()
+    fence = db.query(OutletGeoFence).filter_by(company_id=actor.company_id, outlet_id=outlet.id).first()
     if fence is None:
-        raise HTTPException(409, "Attendance geofence is not configured")
-    distance = haversine_meters(latitude, longitude, fence.latitude, fence.longitude)
-    if mock_location:
-        raise HTTPException(422, "Mock locations cannot be used for attendance")
-    if distance > fence.radius_meters:
-        raise HTTPException(403, "Location outside outlet geofence")
+        if outlet.latitude is None or outlet.longitude is None:
+            raise HTTPException(409, "Attendance geofence is not configured and outlet coordinates are unavailable")
+        fence_latitude = outlet.latitude
+        fence_longitude = outlet.longitude
+        fence_radius_meters = 100
+    elif not fence.enabled:
+        raise HTTPException(409, "Attendance geofence is disabled")
+    else:
+        fence_latitude = fence.latitude
+        fence_longitude = fence.longitude
+        fence_radius_meters = fence.radius_meters
+    distance = haversine_meters(latitude, longitude, fence_latitude, fence_longitude)
+    rejection_reason = "Mock locations cannot be used for attendance" if mock_location else None
+    if rejection_reason:
+        rejected_punch = AttendancePunchRecord(
+            user_id=actor.id, company_id=actor.company_id, outlet_id=outlet.id,
+            punch_type=kind, timestamp=now, latitude=latitude, longitude=longitude,
+            distance_from_outlet=distance, selfie_url=selfie_url, status="rejected",
+            rejection_reason=rejection_reason,
+        )
+        db.add(rejected_punch)
+        db.flush()
+        write_audit(
+            db, actor, request, "attendance.punch_rejected",
+            resource_type="attendance_record", resource_id=rejected_punch.id,
+            company_id=actor.company_id, outlet_id=outlet.id,
+            changes={"punch_type": kind, "distance_from_outlet": round(distance, 2),
+                     "reason": rejection_reason},
+        )
+        db.commit()
+        raise HTTPException(422 if mock_location else 403, rejection_reason)
     fingerprint = device_fingerprint(actor.id, device_id)
     row = db.query(AttendanceRecord).filter_by(staff_id=actor.id, work_date=work_date).first()
     flags = []
-    if accuracy_meters > min(fence.radius_meters, 100):
+    outside_geofence = distance > fence_radius_meters
+    if outside_geofence:
+        flags.append("outside_geofence")
+    if accuracy_meters > min(fence_radius_meters, 100):
         flags.append("low_location_accuracy")
     previous = (
         db.query(AttendanceRecord).filter(
@@ -110,7 +138,9 @@ def punch(db: Session, actor, outlet, request: Request, *, kind: str, latitude: 
             company_id=actor.company_id, outlet_id=outlet.id, staff_id=actor.id,
             work_date=work_date, shift_id=shift.id if shift else None,
             clock_in=now, in_latitude=latitude, in_longitude=longitude,
+            in_selfie_url=selfie_url, in_distance_meters=distance,
             device_hash=fingerprint, flags=flags, status="late" if "late" in flags else "present",
+            review_status="flagged" if outside_geofence else "valid",
         )
         db.add(row)
     else:
@@ -121,11 +151,24 @@ def punch(db: Session, actor, outlet, request: Request, *, kind: str, latitude: 
         row.clock_out = now
         row.out_latitude = latitude
         row.out_longitude = longitude
+        row.out_selfie_url = selfie_url
+        row.out_distance_meters = distance
         row.flags = list(dict.fromkeys([*(row.flags or []), *flags]))
+        if outside_geofence:
+            row.review_status = "flagged"
+    db.flush()
+    db.add(AttendancePunchRecord(
+        user_id=actor.id, company_id=actor.company_id, outlet_id=outlet.id,
+        attendance_id=row.id, punch_type=kind, timestamp=now,
+        latitude=latitude, longitude=longitude, distance_from_outlet=distance,
+        selfie_url=selfie_url, status="flagged" if outside_geofence else "valid",
+        rejection_reason="Location outside outlet geofence" if outside_geofence else None,
+    ))
     db.flush()
     write_audit(db, actor, request, f"attendance.clock_{kind}", resource_type="attendance",
                 resource_id=row.id, company_id=actor.company_id, outlet_id=outlet.id,
-                changes={"flags": row.flags, "work_date": work_date.isoformat()})
+                changes={"flags": row.flags, "work_date": work_date.isoformat(),
+                         "review_status": row.review_status})
     try:
         db.commit()
     except IntegrityError as exc:
@@ -142,14 +185,21 @@ def record_dict(row: AttendanceRecord) -> dict:
         "staff_id": row.staff_id, "work_date": row.work_date.isoformat(),
         "shift_id": row.shift_id, "clock_in": row.clock_in.isoformat(),
         "clock_out": row.clock_out.isoformat() if row.clock_out else None,
-        "status": row.status, "flags": row.flags or [],
-        "minutes_worked": max(0, int((row.clock_out - row.clock_in).total_seconds() // 60)) if row.clock_out else None,
+        "in_selfie_url": row.in_selfie_url,
+        "out_selfie_url": row.out_selfie_url,
+        "in_distance_meters": row.in_distance_meters,
+        "out_distance_meters": row.out_distance_meters,
+        "status": row.status, "review_status": row.review_status, "flags": row.flags or [],
+        "minutes_worked": max(0, int((row.clock_out - row.clock_in).total_seconds() // 60))
+        if row.clock_out and row.review_status == "valid" else None,
     }
 
 
 def payroll_summary(rows: list[AttendanceRecord], leaves: list[LeaveRequest]) -> list[dict]:
     staff: dict[int, dict] = {}
     for row in rows:
+        if row.review_status != "valid":
+            continue
         result = staff.setdefault(row.staff_id, {"staff_id": row.staff_id, "days_present": 0,
                                                    "minutes_worked": 0, "late_days": 0, "approved_leave_days": 0})
         result["days_present"] += 1

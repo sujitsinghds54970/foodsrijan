@@ -1,14 +1,16 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Brand, Branch, Company, Department, User
 from app.services import company_service
 from app.services.executive_metrics import ResolvedScope, envelope
+from app.services.staff_service import serialize_staff_list_item
 from app.utils.auth_system import get_current_user
+from app.utils.guards import CompanyCeoContext, company_ceo_context
 
 
 router = APIRouter(prefix="/company-ceo", tags=["Company CEO"])
@@ -64,6 +66,73 @@ def _company_ceo_envelope(data: Any, company: Company) -> dict[str, Any]:
             "ceo_audit_logs",
         ],
         ttl_seconds=120,
+    )
+
+
+@router.get("/staff")
+def list_company_staff(
+    search: str | None = Query(default=None, max_length=100),
+    outlet_id: int | None = Query(default=None, ge=1),
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(active|inactive)$"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
+    context: CompanyCeoContext = Depends(company_ceo_context),
+    db: Session = Depends(get_db),
+):
+    query = db.query(User).filter(
+        User.company_id == context.company_id,
+        User.is_staff.is_(True),
+        User.is_deleted.is_(False),
+    )
+    if outlet_id is not None:
+        outlet_exists = (
+            db.query(Branch.id)
+            .filter(
+                Branch.id == outlet_id,
+                Branch.company_id == context.company_id,
+                Branch.is_deleted.is_(False),
+            )
+            .first()
+        )
+        if outlet_exists is None:
+            raise HTTPException(status_code=404, detail="Outlet not found")
+        query = query.filter(User.outlet_id == outlet_id)
+    if status_filter == "active":
+        query = query.filter(User.is_active.is_(True))
+    elif status_filter == "inactive":
+        query = query.filter(User.is_active.is_(False))
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                User.first_name.ilike(term),
+                User.last_name.ilike(term),
+                User.display_name.ilike(term),
+                User.phone.ilike(term),
+                User.employee_code.ilike(term),
+            )
+        )
+
+    total = query.count()
+    rows = (
+        query.order_by(User.first_name.asc(), User.last_name.asc(), User.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return envelope(
+        {
+            "items": [serialize_staff_list_item(row) for row in rows],
+            "pagination": {"page": page, "page_size": page_size, "total": total},
+        },
+        ResolvedScope(
+            level="company",
+            company_ids=(context.company_id,),
+            company_id=context.company_id,
+        ),
+        source_status="empty" if not rows else "complete",
+        sources=["users"],
+        ttl_seconds=60,
     )
 
 
@@ -141,6 +210,38 @@ def get_company_ceo_workspace(
                 for department in departments
             ],
             "audit": {"events": audit_events, "total": audit_total},
+        },
+        company,
+    )
+
+
+@router.get("/brands")
+def list_company_ceo_brands(
+    context: tuple[User, Company] = Depends(require_company_ceo),
+    db: Session = Depends(get_db),
+):
+    _, company = context
+    brands = (
+        db.query(Brand)
+        .filter(
+            Brand.company_id == company.id,
+            Brand.is_active.is_(True),
+        )
+        .order_by(Brand.name.asc())
+        .all()
+    )
+    return _company_ceo_envelope(
+        {
+            "brands": [
+                {
+                    "id": brand.id,
+                    "name": brand.name,
+                    "slug": brand.slug,
+                    "description": brand.description,
+                    "is_active": brand.is_active,
+                }
+                for brand in brands
+            ]
         },
         company,
     )

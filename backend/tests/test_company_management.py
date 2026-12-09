@@ -406,6 +406,11 @@ def test_company_digital_reach_persists_and_is_audited(test_context):
                 }
             ],
             "campaigns": [],
+            "properties": [{"name": "FoodSrijan Store", "type": "website", "url": "https://foodsrijan.example"}],
+            "budget": [{"campaign": "Summer launch", "period": "2026-Q3", "allocated_amount": 12000}],
+            "seo": [{"keyword": "fresh meals", "rank": 4, "clicks": 28}],
+            "competitors": [{"name": "Example Kitchen", "strengths": "Local delivery"}],
+            "strategy": [{"title": "Improve repeat orders", "objective": "Increase returning customers"}],
         }
     }
 
@@ -416,6 +421,12 @@ def test_company_digital_reach_persists_and_is_audited(test_context):
     fetched = client.get(f"/api/super-ceo/companies/{company_id}/digital-reach")
     assert fetched.status_code == 200
     assert fetched.json()["data"]["digital_reach"]["campaigns"] == []
+    saved_reach = fetched.json()["data"]["digital_reach"]
+    assert saved_reach["properties"][0]["name"] == "FoodSrijan Store"
+    assert saved_reach["budget"][0]["allocated_amount"] == 12000
+    assert saved_reach["seo"][0]["rank"] == 4
+    assert saved_reach["competitors"][0]["name"] == "Example Kitchen"
+    assert saved_reach["strategy"][0]["title"] == "Improve repeat orders"
     audit = client.get(f"/api/super-ceo/companies/{company_id}/audit", params={"action": "company.digital_reach.updated"})
     assert audit.status_code == 200
     assert audit.json()["data"]["total"] == 1

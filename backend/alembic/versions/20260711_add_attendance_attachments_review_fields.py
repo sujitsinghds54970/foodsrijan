@@ -27,7 +27,7 @@ def upgrade() -> None:
     if "dispute_resolved" not in attendance_columns:
         op.add_column("staff_attendance_logs", sa.Column("dispute_resolved", sa.Boolean(), nullable=True))
 
-    op.execute("UPDATE staff_attendance_logs SET dispute_resolved = 0 WHERE dispute_resolved IS NULL")
+    op.execute("UPDATE staff_attendance_logs SET dispute_resolved = FALSE WHERE dispute_resolved IS NULL")
 
 
 def downgrade() -> None:

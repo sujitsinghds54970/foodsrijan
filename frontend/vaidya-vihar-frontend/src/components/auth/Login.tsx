@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import toast from 'react-hot-toast'
 import { FaUtensils, FaPuzzlePiece, FaShieldAlt } from 'react-icons/fa'
 import { useAuth } from '../../contexts/AuthContext'
+import { resolveAssetUrl } from '../../services/superCeoProfileApi'
 
 interface LoginProps {
   onSwitchToRegistration: () => void;
@@ -11,17 +13,21 @@ export default function Login({ onSwitchToRegistration }: LoginProps) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [biometricLoading, setBiometricLoading] = useState(false)
+  const [biometricAvailable, setBiometricAvailable] = useState(false)
+  const [biometricCheckLoading, setBiometricCheckLoading] = useState(false)
+  const biometricCheckRequest = useRef(0)
   const [branding, setBranding] = useState<{ logo: string | null; name: string; tagline: string }>({ logo: null, name: 'FoodSrijan Group', tagline: 'One Platform. Infinite Possibilities.' })
   const [stats, setStats] = useState({
     modules: 0,
     visibility: 0,
     customers: 0,
   })
-  const { login } = useAuth()
+  const { login, loginWithBiometric, biometricRequired, completeBiometricLogin, cancelBiometricLogin } = useAuth()
   const API_BASE =
     (process as any).env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin)
 
   useEffect(() => {
@@ -29,9 +35,9 @@ export default function Login({ onSwitchToRegistration }: LoginProps) {
       try {
         const response = await axios.get(`${API_BASE}/api/public/branding`)
         setBranding({
-          logo: response.data?.primary_logo_url || null,
-          name: 'FoodSrijan Group',
-          tagline: 'One Platform. Infinite Possibilities.',
+          logo: response.data?.primary_logo_url ? resolveAssetUrl(response.data.primary_logo_url) : null,
+          name: response.data?.company_name || 'FoodSrijan Group',
+          tagline: response.data?.tagline || 'One Platform. Infinite Possibilities.',
         })
       } catch {
         setBranding({ logo: null, name: 'FoodSrijan Group', tagline: 'One Platform. Infinite Possibilities.' })
@@ -73,13 +79,62 @@ export default function Login({ onSwitchToRegistration }: LoginProps) {
     try {
       const ok = await login(username, password)
       if (!ok) {
-        // Error toast is already handled in AuthContext.login
+        setPassword('')
         return
       }
     } catch (err: any) {
       console.error('Login failed:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleBiometricLogin = async () => {
+    setBiometricLoading(true)
+    try {
+      await completeBiometricLogin()
+    } catch (error: any) {
+      console.error('Biometric login failed:', error)
+      toast.error(error?.message || 'Biometric login failed.')
+    } finally {
+      setBiometricLoading(false)
+    }
+  }
+
+  const checkBiometricAvailability = async () => {
+    const normalizedUsername = username.trim()
+    const requestId = ++biometricCheckRequest.current
+    if (!normalizedUsername || !window.isSecureContext) {
+      setBiometricAvailable(false)
+      setBiometricCheckLoading(false)
+      return
+    }
+
+    setBiometricCheckLoading(true)
+    try {
+      const response = await axios.get(
+        `${API_BASE}/api/auth/check-biometrics/${encodeURIComponent(normalizedUsername)}`,
+      )
+      if (requestId === biometricCheckRequest.current) {
+        setBiometricAvailable(response.data?.available === true)
+      }
+    } catch {
+      if (requestId === biometricCheckRequest.current) {
+        setBiometricAvailable(false)
+      }
+    } finally {
+      if (requestId === biometricCheckRequest.current) {
+        setBiometricCheckLoading(false)
+      }
+    }
+  }
+
+  const handlePasswordlessBiometricLogin = async () => {
+    setBiometricLoading(true)
+    try {
+      await loginWithBiometric(username.trim())
+    } finally {
+      setBiometricLoading(false)
     }
   }
 
@@ -147,11 +202,30 @@ export default function Login({ onSwitchToRegistration }: LoginProps) {
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white/90 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 shadow-sm"
                   placeholder="Enter username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  disabled={biometricRequired}
+                  onBlur={() => void checkBiometricAvailability()}
+                  onChange={(e) => {
+                    biometricCheckRequest.current += 1
+                    setBiometricAvailable(false)
+                    setUsername(e.target.value)
+                  }}
                 />
               </div>
               <div>
-                <label htmlFor="password" className="text-sm font-medium text-slate-700 block mb-1.5">Password</label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="password" className="text-sm font-medium text-slate-700">Password</label>
+                  {biometricCheckLoading ? <span className="text-xs text-slate-500">Checking biometrics…</span> : null}
+                  {biometricAvailable ? (
+                    <button
+                      type="button"
+                      onClick={() => void handlePasswordlessBiometricLogin()}
+                      disabled={loading || biometricLoading || biometricRequired}
+                      className="rounded-lg border border-[#E85D3A] px-3 py-1.5 text-xs font-bold text-[#b63d22] hover:bg-orange-50 disabled:opacity-60"
+                    >
+                      {biometricLoading ? 'Waiting for device…' : 'Login with Fingerprint / Face ID'}
+                    </button>
+                  ) : null}
+                </div>
                 <input
                   id="password"
                   name="password"
@@ -160,18 +234,43 @@ export default function Login({ onSwitchToRegistration }: LoginProps) {
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white/90 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 shadow-sm"
                   placeholder="Enter password"
                   value={password}
+                  disabled={biometricRequired}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full inline-flex justify-center items-center py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#E85D3A] hover:bg-[#d94e2d] transition-all shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {loading ? 'Signing in...' : 'Sign in to Dashboard'}
-            </button>
+            {biometricRequired ? (
+              <div className="space-y-3" role="status">
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Password verified. Complete Face ID or fingerprint verification to finish signing in.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleBiometricLogin()}
+                  disabled={loading || biometricLoading}
+                  className="w-full inline-flex justify-center items-center py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#E85D3A] hover:bg-[#d94e2d] transition-all shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {biometricLoading ? 'Waiting for biometric verification…' : 'Continue with Face ID / Fingerprint'}
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelBiometricLogin}
+                  disabled={biometricLoading}
+                  className="w-full py-2 text-sm font-semibold text-slate-700"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={loading || biometricLoading}
+                className="w-full inline-flex justify-center items-center py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#E85D3A] hover:bg-[#d94e2d] transition-all shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {loading ? 'Signing in...' : 'Sign in to Dashboard'}
+              </button>
+            )}
 
             <div className="rounded-2xl p-4 bg-slate-900 text-slate-200 text-sm">
               <p className="text-xs uppercase tracking-widest text-cyan-300 mb-2">Login Help</p>

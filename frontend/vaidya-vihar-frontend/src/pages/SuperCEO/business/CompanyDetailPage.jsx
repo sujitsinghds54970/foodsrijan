@@ -112,6 +112,49 @@ const DIGITAL_SECTIONS = [
   ['approvals', 'Approvals, Security & Audit'],
 ];
 
+const DIGITAL_WORKFLOW_FIELDS = {
+  properties: [
+    { key: 'name', label: 'Property name', required: true },
+    { key: 'type', label: 'Property type', required: true },
+    { key: 'url', label: 'URL', type: 'url' },
+    { key: 'status', label: 'Status', type: 'select', options: ['planned', 'active', 'paused', 'retired'] },
+    { key: 'owner', label: 'Owner' },
+  ],
+  budget: [
+    { key: 'campaign', label: 'Campaign / channel', required: true },
+    { key: 'period', label: 'Budget period', required: true },
+    { key: 'allocated_amount', label: 'Allocated amount', type: 'number', required: true },
+    { key: 'spent_amount', label: 'Spent amount', type: 'number' },
+    { key: 'revenue_amount', label: 'Attributable revenue', type: 'number' },
+    { key: 'currency', label: 'Currency', required: true },
+  ],
+  seo: [
+    { key: 'keyword', label: 'Search keyword', required: true },
+    { key: 'page_url', label: 'Page URL', type: 'url' },
+    { key: 'search_volume', label: 'Search volume', type: 'number' },
+    { key: 'rank', label: 'Current rank', type: 'number' },
+    { key: 'impressions', label: 'Impressions', type: 'number' },
+    { key: 'clicks', label: 'Clicks', type: 'number' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  competitors: [
+    { key: 'name', label: 'Competitor name', required: true },
+    { key: 'website', label: 'Website', type: 'url' },
+    { key: 'observed_on', label: 'Observed on', type: 'date' },
+    { key: 'strengths', label: 'Observed strengths', type: 'textarea' },
+    { key: 'opportunities', label: 'Opportunities', type: 'textarea' },
+  ],
+  strategy: [
+    { key: 'title', label: 'Initiative', required: true },
+    { key: 'objective', label: 'Objective', required: true, type: 'textarea' },
+    { key: 'owner', label: 'Owner' },
+    { key: 'start_date', label: 'Start date', type: 'date' },
+    { key: 'due_date', label: 'Target date', type: 'date' },
+    { key: 'status', label: 'Status', type: 'select', options: ['planned', 'in_progress', 'blocked', 'complete'] },
+    { key: 'success_measure', label: 'Success measure' },
+  ],
+};
+
 const AUDIT_ACTIONS = [
   'company.created',
   'company.updated',
@@ -263,6 +306,8 @@ export default function CompanyDetailPage() {
   const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
   const [digitalRecords, setDigitalRecords] = useState({});
   const [recordDraft, setRecordDraft] = useState('{}');
+  const [operationalDraft, setOperationalDraft] = useState({});
+  const [editingOperationalIndex, setEditingOperationalIndex] = useState(null);
   const ceo = company?.ceo;
   const auditPageCount = Math.max(1, Math.ceil(auditTotal / 20));
 
@@ -353,10 +398,74 @@ export default function CompanyDetailPage() {
       setDigitalReach(nextReach);
       toast.success('Digital Reach settings saved');
       await loadAudit();
+      return true;
     } catch (requestError) {
       toast.error(apiErrorMessage(requestError, 'Unable to save Digital Reach settings.'));
+      return false;
     } finally {
       setDigitalSaving(false);
+    }
+  };
+
+  const saveOperationalRecord = async (event) => {
+    event.preventDefault();
+    const fields = DIGITAL_WORKFLOW_FIELDS[digitalSection];
+    if (!fields) return;
+    const existing = Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : [];
+    const current = editingOperationalIndex === null ? {} : (existing[editingOperationalIndex] || {});
+    const record = { ...current };
+    for (const field of fields) {
+      const rawValue = operationalDraft[field.key] ?? '';
+      if (field.required && !String(rawValue).trim()) {
+        toast.error(`${field.label} is required.`);
+        return;
+      }
+      if (field.type === 'number') {
+        if (rawValue === '') {
+          record[field.key] = null;
+        } else {
+          const value = Number(rawValue);
+          if (!Number.isFinite(value) || value < 0) {
+            toast.error(`${field.label} must be a non-negative number.`);
+            return;
+          }
+          record[field.key] = value;
+        }
+      } else {
+        const value = String(rawValue).trim();
+        if (field.type === 'url' && value && !isHttpUrl(value)) {
+          toast.error(`${field.label} must be an HTTP or HTTPS URL.`);
+          return;
+        }
+        record[field.key] = value || null;
+      }
+    }
+
+    const nextRecords = [...existing];
+    if (editingOperationalIndex === null) nextRecords.push(record);
+    else nextRecords[editingOperationalIndex] = record;
+    const saved = await saveDigitalReach({ ...digitalReach, [digitalSection]: nextRecords });
+    if (saved) {
+      setOperationalDraft({});
+      setEditingOperationalIndex(null);
+    }
+  };
+
+  const editOperationalRecord = (record, index) => {
+    setOperationalDraft({ ...record });
+    setEditingOperationalIndex(index);
+  };
+
+  const removeOperationalRecord = async (index) => {
+    const existing = Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : [];
+    if (!window.confirm('Delete this Digital Reach record?')) return;
+    const saved = await saveDigitalReach({
+      ...digitalReach,
+      [digitalSection]: existing.filter((_, recordIndex) => recordIndex !== index),
+    });
+    if (saved) {
+      setOperationalDraft({});
+      setEditingOperationalIndex(null);
     }
   };
 
@@ -736,7 +845,11 @@ export default function CompanyDetailPage() {
         <div className="company-tab-content digital-reach-layout">
           <aside className="digital-reach-nav" aria-label="Digital Reach sections">
             {DIGITAL_SECTIONS.map(([key, label]) => (
-              <button type="button" className={digitalSection === key ? 'active' : ''} key={key} onClick={() => setDigitalSection(key)}>{label}</button>
+              <button type="button" className={digitalSection === key ? 'active' : ''} key={key} onClick={() => {
+                setDigitalSection(key);
+                setOperationalDraft({});
+                setEditingOperationalIndex(null);
+              }}>{label}</button>
             ))}
           </aside>
           <div className="digital-reach-content">
@@ -787,17 +900,57 @@ export default function CompanyDetailPage() {
                 {digitalSection !== 'dashboard' && digitalSection !== 'accounts' && (
                   <section className="panel">
                     <SectionHeader eyebrow="Digital command center" title={DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} />
-                    <div className="digital-section-placeholder">
-                      <OrbitIcon size={28} />
-                      <div><strong>Operational workspace</strong><p>Records are persisted in normalized tables. External provider data is only accepted after a verified source or authorized manual import.</p></div>
-                    </div>
-                    {['properties', 'budget', 'seo', 'competitors', 'strategy'].includes(digitalSection) ? (
+                    {DIGITAL_WORKFLOW_FIELDS[digitalSection] ? (
                       <>
-                        <pre className="digital-record-preview">{JSON.stringify(digitalReach[digitalSection] || [], null, 2)}</pre>
-                        <p className="digital-reach-empty-note">This section retains backward-compatible Company metadata until its dedicated normalized record workflow is published.</p>
+                        <p className="digital-reach-empty-note">Records are saved to this Company’s audited Digital Reach metadata. External provider values must be verified before entry.</p>
+                        <form className="digital-operational-form" onSubmit={saveOperationalRecord}>
+                          {DIGITAL_WORKFLOW_FIELDS[digitalSection].map((field) => (
+                            <label key={field.key}>
+                              <span>{field.label}{field.required ? ' *' : ''}</span>
+                              {field.type === 'select' ? (
+                                <select value={operationalDraft[field.key] || ''} onChange={(event) => setOperationalDraft((current) => ({ ...current, [field.key]: event.target.value }))} required={field.required}>
+                                  <option value="">Choose</option>
+                                  {field.options.map((option) => <option value={option} key={option}>{option.replace(/_/g, ' ')}</option>)}
+                                </select>
+                              ) : field.type === 'textarea' ? (
+                                <textarea value={operationalDraft[field.key] || ''} onChange={(event) => setOperationalDraft((current) => ({ ...current, [field.key]: event.target.value }))} rows={3} required={field.required} />
+                              ) : (
+                                <input type={field.type || 'text'} min={field.type === 'number' ? '0' : undefined} step={field.type === 'number' ? 'any' : undefined} value={operationalDraft[field.key] ?? ''} onChange={(event) => setOperationalDraft((current) => ({ ...current, [field.key]: event.target.value }))} required={field.required} />
+                              )}
+                            </label>
+                          ))}
+                          <div className="digital-operational-actions">
+                            <button className="primary-button" type="submit" disabled={digitalSaving}>{editingOperationalIndex === null ? 'Add record' : 'Save changes'}</button>
+                            {editingOperationalIndex !== null && <button className="ghost-button" type="button" onClick={() => { setOperationalDraft({}); setEditingOperationalIndex(null); }}>Cancel edit</button>}
+                          </div>
+                        </form>
+                        {(Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : []).length ? (
+                          <div className="digital-operational-list">
+                            {digitalReach[digitalSection].map((record, index) => (
+                              <article className="digital-operational-card" key={`${digitalSection}-${index}`}>
+                                <div className="digital-operational-card-header">
+                                  <strong>{record.name || record.campaign || record.keyword || record.title || 'Digital Reach record'}</strong>
+                                  <div>
+                                    <button className="ghost-button compact" type="button" onClick={() => editOperationalRecord(record, index)} disabled={digitalSaving}>Edit</button>
+                                    <button className="ghost-button compact" type="button" onClick={() => removeOperationalRecord(index)} disabled={digitalSaving}>Delete</button>
+                                  </div>
+                                </div>
+                                <dl>
+                                  {DIGITAL_WORKFLOW_FIELDS[digitalSection].filter((field) => record[field.key] !== null && record[field.key] !== undefined && record[field.key] !== '').map((field) => (
+                                    <div key={field.key}><dt>{field.label}</dt><dd>{String(record[field.key])}</dd></div>
+                                  ))}
+                                </dl>
+                              </article>
+                            ))}
+                          </div>
+                        ) : <EmptyState title="No records yet" description="Add the first record for this Digital Reach workflow." />}
                       </>
                     ) : (
                       <>
+                        <div className="digital-section-placeholder">
+                          <OrbitIcon size={28} />
+                          <div><strong>Operational workspace</strong><p>External provider data is only accepted after a verified source or authorized manual report.</p></div>
+                        </div>
                         <form className="digital-record-form" onSubmit={addDigitalRecord}>
                           <label><span>Record JSON</span><textarea value={recordDraft} onChange={(event) => setRecordDraft(event.target.value)} rows={7} /></label>
                           <button className="primary-button" type="submit" disabled={digitalSaving}>Save record</button>

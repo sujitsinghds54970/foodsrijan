@@ -6,6 +6,10 @@ export const TAB_GROUPS = [
   ] },
   { label: 'People', icon: '◆', tabs: [
     { id: 'attendance', label: 'Attendance', icon: '◷', path: '/super-ceo/people/attendance' },
+    { id: 'training', label: 'Training Analytics', icon: '◈', path: '/super-ceo/people/training' },
+    { id: 'academy-admin', label: 'Academy Administration', icon: '◈', path: '/super-ceo/people/academy-admin' },
+    { id: 'performance-admin', label: 'Performance Administration', icon: '◭', path: '/super-ceo/people/performance-admin' },
+    { id: 'performance-analytics', label: 'Performance Analytics', icon: '◭', path: '/super-ceo/people/performance' },
     { id: 'profile', label: 'Super CEO Profile', icon: '◉', path: '/super-ceo/people/profile' },
     { id: 'departments', label: 'Departments', icon: '⬢', path: '/super-ceo/people/departments' },
     { id: 'department-heads', label: 'Department Heads', icon: '⬡', path: '/super-ceo/people/department-heads' },

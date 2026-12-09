@@ -1,10 +1,9 @@
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from jose import JWTError, jwt
+from jose import JWTError
 import uvicorn
 import os
 from datetime import datetime
@@ -36,7 +35,7 @@ from app.routes.dailyentry_demo import router as dailyentry_demo_router
 from app.routes.daily_entry_module import router as daily_entry_module_router
 from app.routes.inventory import router as inventory_v2_router
 from app.routes.branch_bank_details import router as branch_bank_router
-from app.routes.file_serving import router as file_serving_router
+from app.routes.file_serving import SafeUploadStaticFiles, router as file_serving_router
 from app.routes.director_staff_routes import router as director_staff_router
 from app.routes.director import director_profile_router
 from app.routes.staff_api import leave_router as staff_leave_router
@@ -74,7 +73,7 @@ from app.routes.branch_payments import (
     start_branch_payment_scheduler,
     stop_branch_payment_scheduler,
 )
-from app.utils.auth_system import auth_guard, SECRET_KEY, ALGORITHM, validate_company_access
+from app.utils.auth_system import auth_guard, decode_access_token, validate_company_access
 from app.services.authority_integrity import check_canonical_super_ceo_integrity
 from app.services.token_revocation import is_token_revoked
 from app.services.websocket_service import (
@@ -116,7 +115,7 @@ async def validation_error_response(request: Request, exc: RequestValidationErro
     return await request_validation_exception_handler(request, exc)
 UPLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+app.mount("/uploads", SafeUploadStaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 
 @app.websocket("/ws")
@@ -126,7 +125,7 @@ async def authenticated_websocket(websocket: WebSocket):
         await websocket.close(code=4401, reason="Authentication required")
         return
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
     except JWTError:
         await websocket.close(code=4401, reason="Invalid authentication token")
         return
@@ -169,7 +168,7 @@ async def theme_updates_websocket(websocket: WebSocket):
         await websocket.close(code=4401, reason="Session has been signed out")
         return
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
     except JWTError:
         await websocket.close(code=4401, reason="Invalid authentication token")
         return
@@ -213,7 +212,7 @@ async def outlet_domain_events_websocket(websocket: WebSocket):
         await websocket.close(code=4401, reason="Session has been signed out")
         return
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
     except JWTError:
         await websocket.close(code=4401, reason="Invalid authentication token")
         return
@@ -272,7 +271,7 @@ async def tenant_company_middleware(request: Request, call_next):
         return await call_next(request)
 
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = decode_access_token(token)
     except JWTError:
         return await call_next(request)
 

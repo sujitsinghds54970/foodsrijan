@@ -726,6 +726,36 @@
 .exec-security-card p { margin: 0; color: var(--exec-text-secondary); font-size: 12px; line-height: 1.5; }
 .exec-security-card .exec-button { justify-self: start; }
 
+.security-management-card {
+  color: var(--exec-text-primary);
+  background: var(--exec-panel) !important;
+  border-color: var(--exec-border-soft);
+}
+.security-management-card .text-slate-900,
+.security-management-card .text-slate-800,
+.security-management-card .text-slate-700 { color: var(--exec-text-primary) !important; }
+.security-management-card .text-slate-600,
+.security-management-card .text-slate-500 { color: var(--exec-text-secondary) !important; }
+.security-management-card .text-orange-700 { color: var(--exec-gold-light) !important; }
+.security-management-card .bg-white,
+.security-management-card .bg-slate-50 { background: var(--exec-night) !important; }
+.security-management-card .border-slate-100,
+.security-management-card .border-slate-200,
+.security-management-card .border-slate-300 { border-color: var(--exec-border-soft) !important; }
+.security-management-card input,
+.security-management-card select {
+  color: var(--exec-text-primary);
+  background: var(--exec-night);
+  border-color: var(--exec-border-soft);
+}
+.security-management-card button.bg-slate-900 {
+  color: var(--exec-ink);
+  background: var(--exec-gold);
+}
+.security-management-card .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--exec-border-soft);
+}
+
 .exec-soon-pill {
   padding: 4px 9px;
   border: 1px solid var(--exec-border-visible);

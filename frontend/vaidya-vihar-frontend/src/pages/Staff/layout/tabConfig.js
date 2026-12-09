@@ -40,8 +40,8 @@ export const STAFF_TAB_GROUPS = [
     tabs: [
       tab('profile', 'My Profile', '/staff/profile/about', PortfolioIcon, 'My Profile', 'Your self-service profile, qualifications, work profile, and settings.', ['Profile hero', 'Contact and qualification tabs', 'Security and activity sections'], 'Available now'),
       tab('attendance', 'Attendance', '/staff/attendance', PulseIcon, 'Attendance', 'Attendance history and shift logging for the current outlet assignment.', ['Monthly records', 'Clock status', 'Coverage highlights'], 'Available now'),
-      tab('training', 'Training', '/staff/training', BriefingIcon, 'Training', 'Training records and learning workflows are planned for a later phase.', ['Learning plans', 'Course completions', 'Readiness tracking'], 'Phase 5'),
-      tab('performance', 'Performance', '/staff/performance', AuditTrailIcon, 'Performance', 'Performance coaching, feedback, and scorecards arrive in a later phase.', ['Performance scorecards', 'Coaching notes', 'Recognition highlights'], 'Phase 5'),
+      tab('training', 'Training', '/staff/training', BriefingIcon, 'FoodSrijan Academy', 'Your assigned learning, course catalogue, certifications, and role skill matrix.', ['Assigned courses', 'Certifications', 'Skill readiness'], 'Available now'),
+      tab('performance', 'Performance', '/staff/performance', AuditTrailIcon, 'Performance', 'Your current-cycle scorecard, productivity benchmarks, goals, coaching, and recognition.', ['Weighted KPI scorecard', 'SPLH and CPLH benchmarks', 'Goals, coaching, and recognition'], 'Available now'),
     ],
   },
   {

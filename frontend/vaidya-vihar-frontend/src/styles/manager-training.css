@@ -1,0 +1,842 @@
+.manager-training-page {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding-bottom: 32px;
+  color: var(--exec-text-primary);
+}
+
+.manager-training-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--exec-border-visible);
+  border-radius: var(--exec-radius-card);
+  background:
+    radial-gradient(circle at 88% 0%, var(--exec-gold-glow), transparent 34%),
+    linear-gradient(135deg, var(--exec-night), var(--exec-panel));
+  box-shadow: var(--exec-shadow-raised);
+}
+
+.manager-training-hero-copy {
+  display: grid;
+  gap: 9px;
+}
+
+.manager-training-eyebrow {
+  margin: 0;
+  color: var(--exec-gold-light);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.manager-training-hero h1 {
+  margin: 0;
+  color: var(--exec-text-hero);
+  font: 600 clamp(28px, 4vw, 40px)/1.08 var(--font-display);
+}
+
+.manager-training-hero-copy > p:last-child {
+  max-width: 640px;
+  margin: 0;
+  color: var(--exec-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.manager-training-hero-actions,
+.manager-training-section-heading,
+.manager-training-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.manager-training-hero-actions {
+  flex: 0 0 auto;
+}
+
+.manager-training-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 9px 13px;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: 10px;
+  color: var(--exec-text-hero);
+  background: var(--exec-panel-soft);
+  cursor: pointer;
+  font: 700 10px var(--font-body);
+  text-align: center;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.manager-training-button:hover:not(:disabled) {
+  border-color: var(--exec-gold);
+  box-shadow: 0 0 16px var(--exec-gold-glow);
+  transform: translateY(-1px);
+}
+
+.manager-training-button:focus-visible,
+.manager-training-icon-button:focus-visible,
+.manager-training-check-row button:focus-visible,
+.manager-training-field input:focus-visible,
+.manager-training-field select:focus-visible {
+  outline: none;
+  box-shadow: var(--exec-focus-ring);
+}
+
+.manager-training-button:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.manager-training-button.is-primary {
+  border-color: var(--exec-gold);
+  color: var(--exec-ink);
+  background: linear-gradient(115deg, var(--exec-gold-deep), var(--exec-gold-light));
+}
+
+.manager-training-button.is-secondary {
+  border-color: var(--exec-border-soft);
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+}
+
+.manager-training-button.is-outlet {
+  border-color: var(--exec-teal);
+  color: var(--exec-teal);
+  background: var(--exec-teal-glow);
+}
+
+.manager-training-button.is-small {
+  min-height: 32px;
+  padding: 7px 10px;
+  color: var(--exec-gold-light);
+  background: var(--exec-gold-glow);
+}
+
+.manager-training-alert,
+.manager-training-loading,
+.manager-training-empty {
+  padding: 14px 16px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-panel);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.manager-training-alert {
+  border-color: var(--exec-rose);
+  color: var(--exec-text-primary);
+  background: var(--exec-rose-glow);
+}
+
+.manager-training-empty strong {
+  color: var(--exec-text-hero);
+}
+
+.manager-training-empty p {
+  margin: 5px 0 0;
+  color: var(--exec-text-muted);
+}
+
+.manager-training-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.manager-training-kpi {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 15px;
+  background: var(--exec-panel);
+}
+
+.manager-training-kpi > span {
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.manager-training-kpi > strong {
+  color: var(--exec-text-hero);
+  font: 600 27px/1 var(--font-display);
+}
+
+.manager-training-kpi > small {
+  min-height: 26px;
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.manager-training-kpi.is-gold > strong { color: var(--exec-gold-light); }
+.manager-training-kpi.is-risk > strong { color: var(--exec-rose); }
+.manager-training-kpi.is-watch > strong { color: var(--exec-saffron); }
+.manager-training-kpi.is-skill > strong { color: var(--exec-teal); }
+
+.manager-training-meter,
+.manager-training-row-meter {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  background: var(--exec-night);
+}
+
+.manager-training-meter > span,
+.manager-training-row-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--exec-gold-deep), var(--exec-gold-light));
+  transition: width 180ms ease;
+}
+
+.manager-training-section {
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 23px);
+  border: 1px solid var(--exec-border-soft);
+  border-radius: var(--exec-radius-card);
+  background: var(--exec-panel);
+}
+
+.manager-training-section-heading {
+  margin-bottom: 17px;
+}
+
+.manager-training-section-heading > div {
+  display: grid;
+  gap: 5px;
+}
+
+.manager-training-section-heading h2 {
+  margin: 0;
+  color: var(--exec-text-hero);
+  font: 600 23px/1.15 var(--font-display);
+}
+
+.manager-training-section-heading > div > p:last-child {
+  max-width: 670px;
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.manager-training-count {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  color: var(--exec-gold-light);
+  background: var(--exec-night);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.manager-training-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+}
+
+.manager-training-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.manager-training-table th {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-muted);
+  background: var(--exec-night);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.manager-training-table td {
+  padding: 13px;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+  vertical-align: middle;
+}
+
+.manager-training-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.manager-training-table tbody tr.is-critical-row {
+  background: var(--exec-rose-glow);
+}
+
+.manager-training-person,
+.manager-training-compliance,
+.manager-training-cert-stack,
+.manager-training-expiry {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.manager-training-person strong,
+.manager-training-expiry strong {
+  color: var(--exec-text-primary);
+  font-size: 10px;
+}
+
+.manager-training-person span,
+.manager-training-compliance small,
+.manager-training-cert-stack small,
+.manager-training-expiry small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.manager-training-row-meter {
+  width: min(100%, 150px);
+  height: 5px;
+}
+
+.manager-training-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 22px;
+  padding: 4px 7px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.manager-training-status.is-valid {
+  border-color: var(--exec-emerald);
+  color: var(--exec-emerald);
+  background: var(--exec-teal-glow);
+}
+
+.manager-training-status.is-compliant {
+  border-color: var(--exec-emerald);
+  color: var(--exec-emerald);
+  background: var(--exec-teal-glow);
+}
+
+.manager-training-status.is-warning,
+.manager-training-status.is-expiring {
+  border-color: var(--exec-saffron);
+  color: var(--exec-saffron);
+  background: var(--exec-gold-glow);
+}
+
+.manager-training-status.is-expired {
+  border-color: var(--exec-rose);
+  color: var(--exec-rose);
+  background: var(--exec-rose-glow);
+}
+
+.manager-training-status.is-missing {
+  color: var(--exec-text-muted);
+}
+
+.manager-training-status.is-critical {
+  border-color: var(--exec-rose);
+  color: var(--exec-ink);
+  background: var(--exec-rose);
+}
+
+.manager-training-assignment-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+  background: var(--exec-night);
+}
+
+.manager-training-assignment-callout strong {
+  color: var(--exec-text-hero);
+  font-size: 11px;
+}
+
+.manager-training-assignment-callout p {
+  margin: 5px 0 0;
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-training-assignment-callout > span {
+  flex: 0 0 auto;
+  color: var(--exec-teal);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.manager-training-empty-note {
+  padding: 15px;
+  border: 1px dashed var(--exec-border-visible);
+  border-radius: 12px;
+  background: var(--exec-night);
+}
+
+.manager-training-empty-note strong {
+  color: var(--exec-text-primary);
+  font-size: 10px;
+}
+
+.manager-training-empty-note p {
+  margin: 5px 0 0;
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-training-gap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.manager-training-gap-card {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 14px;
+  background: var(--exec-night);
+}
+
+.manager-training-gap-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manager-training-gap-role {
+  color: var(--exec-teal);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.manager-training-gap-card h3 {
+  margin: 4px 0 0;
+  color: var(--exec-text-hero);
+  font: 600 18px var(--font-display);
+}
+
+.manager-training-gap-count {
+  flex: 0 0 auto;
+  padding: 5px 7px;
+  border: 1px solid var(--exec-saffron);
+  border-radius: 999px;
+  color: var(--exec-saffron);
+  background: var(--exec-gold-glow);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.manager-training-gap-card > p {
+  margin: 0;
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-training-recommendations {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border-left: 2px solid var(--exec-teal);
+  background: var(--exec-teal-glow);
+}
+
+.manager-training-recommendations small {
+  color: var(--exec-teal);
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.manager-training-recommendations span {
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-training-gap-staff {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manager-training-gap-staff li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0 0;
+  border-top: 1px solid var(--exec-border-soft);
+}
+
+.manager-training-gap-staff li > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.manager-training-gap-staff strong {
+  overflow: hidden;
+  color: var(--exec-text-primary);
+  font-size: 9px;
+  text-overflow: ellipsis;
+}
+
+.manager-training-gap-staff small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+}
+
+.manager-training-modal-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 18px;
+  background: color-mix(in srgb, var(--exec-ink) 78%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.manager-training-modal {
+  width: min(580px, 100%);
+  max-height: min(88vh, 820px);
+  overflow-y: auto;
+  padding: clamp(17px, 3vw, 24px);
+  border: 1px solid var(--exec-border-visible);
+  border-radius: 18px;
+  color: var(--exec-text-primary);
+  background: linear-gradient(145deg, var(--exec-panel), var(--exec-night));
+  box-shadow: var(--exec-shadow-floating);
+}
+
+.manager-training-modal-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.manager-training-modal-heading > div {
+  display: grid;
+  gap: 6px;
+}
+
+.manager-training-modal-heading h2 {
+  margin: 0;
+  color: var(--exec-text-hero);
+  font: 600 24px var(--font-display);
+}
+
+.manager-training-modal-heading p:last-child {
+  max-width: 470px;
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.manager-training-icon-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 10px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.manager-training-form {
+  display: grid;
+  gap: 13px;
+}
+
+.manager-training-field {
+  display: grid;
+  gap: 6px;
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.manager-training-field input,
+.manager-training-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 10px;
+  color: var(--exec-text-primary);
+  background: var(--exec-night);
+  font: 10px var(--font-body);
+  color-scheme: dark;
+}
+
+.manager-training-field option,
+.manager-training-field optgroup {
+  color: var(--exec-text-primary);
+  background: var(--exec-panel);
+}
+
+.manager-training-form-actions {
+  justify-content: flex-end;
+  margin-top: 5px;
+  padding-top: 13px;
+  border-top: 1px solid var(--exec-border-soft);
+}
+
+.manager-training-evaluation-summary {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.manager-training-evaluation-summary span {
+  display: inline-flex;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 10px;
+  color: var(--exec-text-muted);
+  background: var(--exec-night);
+  font-size: 9px;
+}
+
+.manager-training-evaluation-summary strong {
+  color: var(--exec-gold-light);
+}
+
+.manager-training-checklist {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 12px;
+}
+
+.manager-training-checklist legend {
+  padding: 0 5px;
+  color: var(--exec-gold-light);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.manager-training-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--exec-border-soft);
+}
+
+.manager-training-check-row:last-child {
+  border-bottom: 0;
+}
+
+.manager-training-check-row > span {
+  color: var(--exec-text-secondary);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-training-check-row > div {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
+}
+
+.manager-training-check-row button {
+  min-width: 48px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 8px;
+  color: var(--exec-text-muted);
+  background: var(--exec-panel);
+  cursor: pointer;
+  font: 700 8px var(--font-body);
+}
+
+.manager-training-check-row button.is-selected.is-pass {
+  border-color: var(--exec-emerald);
+  color: var(--exec-emerald);
+  background: var(--exec-teal-glow);
+}
+
+.manager-training-check-row button.is-selected.is-fail {
+  border-color: var(--exec-rose);
+  color: var(--exec-rose);
+  background: var(--exec-rose-glow);
+}
+
+.manager-training-form-note {
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+@media (max-width: 900px) {
+  .manager-training-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .manager-training-hero {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .manager-training-hero-actions {
+    justify-content: flex-start;
+  }
+
+  .manager-training-gap-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .manager-training-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .manager-training-kpi {
+    padding: 12px;
+  }
+
+  .manager-training-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-training-assignment-callout {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-training-table-scroll {
+    overflow: visible;
+    border: 0;
+  }
+
+  .manager-training-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .manager-training-table thead {
+    display: none;
+  }
+
+  .manager-training-table tbody {
+    display: grid;
+    gap: 9px;
+  }
+
+  .manager-training-table tr {
+    display: grid;
+    gap: 9px;
+    padding: 12px;
+    border: 1px solid var(--exec-border-soft);
+    border-radius: 12px;
+    background: var(--exec-night);
+  }
+
+  .manager-training-table tbody tr.is-critical-row {
+    border-color: var(--exec-rose);
+    background: var(--exec-rose-glow);
+  }
+
+  .manager-training-table td {
+    display: grid;
+    grid-template-columns: minmax(90px, .75fr) minmax(0, 1.4fr);
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+  }
+
+  .manager-training-table td::before {
+    content: attr(data-label);
+    color: var(--exec-text-muted);
+    font-size: 8px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .manager-training-gap-staff li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-training-modal-backdrop {
+    align-items: end;
+    padding: 8px;
+  }
+
+  .manager-training-modal {
+    max-height: 92vh;
+    border-radius: 17px;
+  }
+}
+
+@media (max-width: 380px) {
+  .manager-training-kpis {
+    grid-template-columns: 1fr;
+  }
+}

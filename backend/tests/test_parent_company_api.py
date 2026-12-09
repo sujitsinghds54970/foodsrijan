@@ -147,6 +147,29 @@ def test_publish_applies_and_clears_draft(parent_context):
     assert company.published_by == actor.id
 
 
+def test_public_branding_uses_published_parent_company(parent_context):
+    client, _, _, _ = parent_context
+    client.get("/api/super-ceo/parent-company")
+    client.put(
+        "/api/super-ceo/parent-company",
+        json={
+            "name": "FoodSrijan Group Updated",
+            "tagline": "Food businesses, better together",
+            "logo_url": "/uploads/company-logos/1/group-logo.png",
+        },
+    )
+    client.post("/api/super-ceo/parent-company/publish")
+
+    response = client.get("/api/public/branding")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "primary_logo_url": "http://testserver/uploads/company-logos/1/group-logo.png",
+        "company_name": "FoodSrijan Group Updated",
+        "tagline": "Food businesses, better together",
+    }
+
+
 def test_publish_emits_domain_event(parent_context):
     client, _, actor, events = parent_context
     client.put("/api/super-ceo/parent-company", json={"tagline": "Published identity"})

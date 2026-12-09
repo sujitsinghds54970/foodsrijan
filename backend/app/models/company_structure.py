@@ -232,6 +232,9 @@ class BusinessSupplier(Base):
 
 def ensure_sqlite_schema_compatibility(db):
     """Add newer columns to existing SQLite tables without forcing a destructive reset."""
+    if db.bind.dialect.name != "sqlite":
+        return
+
     try:
         inspector = inspect(db.bind)
         tables = set(inspector.get_table_names())
@@ -436,7 +439,6 @@ def ensure_sqlite_schema_compatibility(db):
 
 def ensure_food_erp_seed_data(db):
     """Create the default FoodSrijan structure if the database is empty."""
-    ensure_sqlite_schema_compatibility(db)
     from app.models import Company, Brand, Role, Permission, User, UserRole
 
     company = db.query(Company).filter(Company.slug == "foodsrijan-group").first()

@@ -203,7 +203,7 @@ function ImageUpload({
       </div>
       <div className="exec-profile-upload-copy">
         <strong>{title}</strong>
-        <span>PNG, JPG, WebP or SVG · maximum 5 MB</span>
+        <span>PNG, JPG, or WebP · maximum 5 MB</span>
         <button type="button" className="exec-button exec-button-secondary" disabled={busy} onClick={() => inputRef.current?.click()}>
           {busy ? 'Uploading…' : value ? 'Replace image' : 'Upload image'}
         </button>
@@ -212,7 +212,7 @@ function ImageUpload({
         ref={inputRef}
         className="exec-visually-hidden"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         aria-label={`Upload ${title.toLowerCase()}`}
         onChange={(event) => {
           const file = event.target.files?.[0];

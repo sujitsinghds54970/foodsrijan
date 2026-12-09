@@ -30,9 +30,9 @@ def upgrade() -> None:
     if "daily_ops_enabled_for_staff" not in existing_columns:
         op.add_column(
             "branches",
-            sa.Column("daily_ops_enabled_for_staff", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("daily_ops_enabled_for_staff", sa.Boolean(), nullable=False, server_default=sa.false()),
         )
-        op.execute(sa.text("UPDATE branches SET daily_ops_enabled_for_staff = 0 WHERE daily_ops_enabled_for_staff IS NULL"))
+        op.execute(sa.text("UPDATE branches SET daily_ops_enabled_for_staff = FALSE WHERE daily_ops_enabled_for_staff IS NULL"))
 
 
 def downgrade() -> None:

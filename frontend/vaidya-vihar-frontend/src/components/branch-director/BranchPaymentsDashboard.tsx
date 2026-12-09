@@ -295,7 +295,7 @@ const SEVERITY_STYLE: Record<string, string> = {
 const API_BASE =
   process.env.REACT_APP_API_BASE_URL ||
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://127.0.0.1:8000'
+    ? window.location.origin
     : window.location.origin)
 
 function authHeaders(token?: string) {

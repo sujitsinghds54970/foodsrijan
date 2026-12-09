@@ -1,3 +1,1 @@
-from .phase4 import router
-
-__all__ = ["router"]
+"""Legacy patient portal routes have been removed."""

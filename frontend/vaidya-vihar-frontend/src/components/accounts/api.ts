@@ -8,7 +8,7 @@ import {
   ProfitLossOrder,
 } from './types'
 
-const API_BASE = 'http://127.0.0.1:8000'
+const API_BASE = window.location.origin
 
 export async function listTransactions(params: {
   branch_id?: number

@@ -19,7 +19,7 @@ export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
   const API_BASE =
     (process as any).env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin)
 
   const isStaff = !isSystemAdmin &&
@@ -89,10 +89,6 @@ export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
     { id: 'staff-performance', label: 'My Performance', icon: '📈', gradient: 'from-indigo-600 to-violet-600' },
   ]
 
-  const doctorMenuItems = [
-    { id: 'doctor-portal', label: 'Staff Portal', icon: '🩺', gradient: 'from-teal-500 to-cyan-500' },
-  ]
-
   const superAdminMenuItems = [
     { id: 'ceo-overview', label: 'Overview', icon: '📊', gradient: 'from-blue-500 to-cyan-500' },
     { id: 'ceo', label: 'CEO Command Center', icon: '🛡️', gradient: 'from-slate-700 to-indigo-700' },
@@ -130,11 +126,9 @@ export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
   // Determine which menu to show: prioritize based on role
   const menuItems = isStaff
     ? staffMenuItems
-    : role === 'doctor'
-      ? doctorMenuItems
-      : isSystemAdmin
-        ? superAdminMenuItems
-        : defaultMenuItems
+    : isSystemAdmin
+      ? superAdminMenuItems
+      : defaultMenuItems
 
   const handleMenuClick = (tabId: string) => {
     if (tabId === activeTab) return

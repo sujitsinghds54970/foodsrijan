@@ -8,6 +8,7 @@ Create Date: 2026-07-08 10:15:00.000000
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -18,9 +19,9 @@ depends_on = None
 
 
 def upgrade():
-    status_enum = sa.Enum("active", "inactive", name="directorstaffstatus")
-    attendance_enum = sa.Enum("present", "absent", "leave", "holiday", name="directorattendancetype")
-    leave_status_enum = sa.Enum("pending", "approved", "rejected", "cancelled", name="leavestatus")
+    status_enum = postgresql.ENUM("active", "inactive", name="directorstaffstatus", create_type=False)
+    attendance_enum = postgresql.ENUM("present", "absent", "leave", "holiday", name="directorattendancetype", create_type=False)
+    leave_status_enum = postgresql.ENUM("pending", "approved", "rejected", "cancelled", name="leavestatus", create_type=False)
 
     status_enum.create(op.get_bind(), checkfirst=True)
     attendance_enum.create(op.get_bind(), checkfirst=True)

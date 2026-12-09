@@ -8,6 +8,7 @@ Create Date: 2026-07-11 11:30:00.000000
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -18,16 +19,21 @@ depends_on = None
 
 
 def upgrade() -> None:
-    staff_attendance_status_enum = sa.Enum(
+    staff_attendance_status_enum = postgresql.ENUM(
         "present",
         "late",
         "absent",
         "approved_leave",
         "work_from_home",
         name="staffattendancestatus",
+        create_type=False,
     )
-    attendance_dispute_status_enum = sa.Enum("open", "resolved", name="attendancedisputestatus")
-    linked_device_type_enum = sa.Enum("biometric", "rfid", "mobile", name="linkeddevicetype")
+    attendance_dispute_status_enum = postgresql.ENUM(
+        "open", "resolved", name="attendancedisputestatus", create_type=False
+    )
+    linked_device_type_enum = postgresql.ENUM(
+        "biometric", "rfid", "mobile", name="linkeddevicetype", create_type=False
+    )
 
     bind = op.get_bind()
     inspector = sa.inspect(bind)
@@ -68,7 +74,7 @@ def upgrade() -> None:
     op.execute("UPDATE staff_attendance_logs SET status = 'present' WHERE status IS NULL")
     op.execute("UPDATE staff_attendance_logs SET work_mode = 'onsite' WHERE work_mode IS NULL")
     op.execute("UPDATE staff_attendance_logs SET task_status = 'Pending' WHERE task_status IS NULL")
-    op.execute("UPDATE staff_attendance_logs SET is_remote = 0 WHERE is_remote IS NULL")
+    op.execute("UPDATE staff_attendance_logs SET is_remote = FALSE WHERE is_remote IS NULL")
 
     branch_columns = {col["name"] for col in inspector.get_columns("branches")}
     if "latitude" not in branch_columns:

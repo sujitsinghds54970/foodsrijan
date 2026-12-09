@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { FaHeartbeat, FaPuzzlePiece, FaShieldAlt } from 'react-icons/fa';
+import { FaUtensils, FaPuzzlePiece, FaShieldAlt } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 
 interface Branch {
@@ -18,7 +18,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
   const API_BASE =
     (process as any).env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin);
   const [formData, setFormData] = useState({
     username: '',
@@ -37,8 +37,8 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
   const [loadingBranches, setLoadingBranches] = useState(false);
   const [branding, setBranding] = useState<{ logo: string | null; name: string; tagline: string }>({
     logo: null,
-    name: '',
-    tagline: '',
+    name: 'FoodSrijan Group',
+    tagline: 'One Platform. Infinite Possibilities.',
   });
   const [stats, setStats] = useState({
     modules: 0,
@@ -61,24 +61,15 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
 
   const loadBranding = useCallback(async () => {
     try {
-      const response = await axios.get('/api/public/branding');
+      const response = await axios.get(`${API_BASE}/api/public/branding`);
       setBranding({
         logo: response.data?.primary_logo_url || null,
-        name: response.data?.company_name || '',
-        tagline: response.data?.tagline || '',
+        name: response.data?.company_name || 'FoodSrijan Group',
+        tagline: response.data?.tagline || 'One Platform. Infinite Possibilities.',
       });
-    } catch {
-      try {
-        const response = await axios.get(`${API_BASE}/api/public/branding`);
-        setBranding({
-          logo: response.data?.primary_logo_url || null,
-          name: response.data?.company_name || '',
-          tagline: response.data?.tagline || '',
-        });
-      } catch (error) {
-        console.error('Failed to load branding:', error);
-        setBranding({ logo: null, name: '', tagline: '' });
-      }
+    } catch (error) {
+      console.error('Failed to load branding:', error);
+      setBranding({ logo: null, name: 'FoodSrijan Group', tagline: 'One Platform. Infinite Possibilities.' });
     }
   }, [API_BASE]);
 
@@ -204,7 +195,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
       
       // Redirect based on role
       const dashboardRoutes: Record<string, string> = {
-        'patient': '/patient-portal',
+        'patient': '/dashboard',
         'doctor': '/dashboard',
       };
       
@@ -243,7 +234,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
               <img src={branding.logo} alt="Company Logo" className="w-16 h-16 rounded-2xl object-cover shadow-sm border border-white/20 bg-white" />
             ) : (
               <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">
-                {FaHeartbeat({ className: 'w-8 h-8 text-cyan-300' })}
+                {FaUtensils({ className: 'w-8 h-8 text-cyan-300' })}
               </div>
             )}
             <h1 className="text-3xl md:text-4xl font-black leading-tight">
@@ -254,7 +245,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
             {branding.tagline || 'One Platform. Infinite Possibilities.'}
           </p>
           <p className="mt-3 text-white/80 max-w-2xl">
-            Register to access patient services and doctor workflows on a single secure platform.
+            Create an account to access food-business tools for customers, teams, outlets, inventory, and orders.
           </p>
 
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mx-auto max-w-5xl">
@@ -269,7 +260,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
               <p className="text-sm font-semibold text-white/90 mt-1">Operational Visibility</p>
             </div>
             <div className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-2xl p-8 text-center shadow-xl hover:scale-105 transition-transform duration-300">
-              {FaHeartbeat({ className: 'mx-auto mb-3 h-8 w-8 text-rose-200' })}
+              {FaUtensils({ className: 'mx-auto mb-3 h-8 w-8 text-rose-200' })}
               <p className="text-3xl font-extrabold text-white">{stats.customers}+</p>
               <p className="text-sm font-semibold text-white/90 mt-1">Happy Customers</p>
             </div>
@@ -282,7 +273,7 @@ export default function Registration({ onSwitchToLogin }: RegistrationProps) {
               Create Account
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Join {branding.name || 'FoodSrijan Group'} System
+              Join {branding.name || 'FoodSrijan Group'}
             </p>
           </div>
 

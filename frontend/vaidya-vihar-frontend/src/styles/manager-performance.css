@@ -1,0 +1,768 @@
+.manager-performance-page {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  padding-bottom: 32px;
+  color: var(--exec-text-primary);
+}
+
+.manager-performance-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 22px;
+  padding: clamp(22px, 4vw, 36px);
+  border: 1px solid var(--exec-border-soft);
+  border-radius: var(--exec-radius-card);
+  background:
+    radial-gradient(circle at 88% 10%, var(--exec-gold-glow), transparent 32%),
+    linear-gradient(140deg, var(--exec-night), var(--exec-panel));
+  box-shadow: var(--exec-shadow-raised);
+}
+
+.manager-performance-eyebrow {
+  margin: 0;
+  color: var(--exec-gold-light);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.manager-performance-hero h1 {
+  margin: 8px 0 7px;
+  color: var(--exec-text-hero);
+  font: 600 clamp(28px, 4vw, 40px)/1.08 var(--font-display);
+}
+
+.manager-performance-hero > div > p:last-child {
+  max-width: 620px;
+  margin: 0;
+  color: var(--exec-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.manager-performance-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: var(--exec-radius-control);
+  color: var(--exec-text-primary);
+  background: var(--exec-panel);
+  font: 700 10px var(--font-body);
+  cursor: pointer;
+  transition: border-color .16s ease, transform .16s ease;
+}
+
+.manager-performance-button:hover:not(:disabled) {
+  border-color: var(--exec-gold);
+  transform: translateY(-1px);
+}
+
+.manager-performance-button:focus-visible,
+.manager-performance-close:focus-visible {
+  outline: none;
+  box-shadow: var(--exec-focus-ring);
+}
+
+.manager-performance-button:disabled {
+  color: var(--exec-text-disabled);
+  cursor: wait;
+}
+
+.manager-performance-button.is-primary {
+  color: var(--exec-ink);
+  border-color: var(--exec-gold);
+  background: var(--exec-authority-gold);
+}
+
+.manager-performance-button.is-small {
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: 9px;
+}
+
+.manager-performance-button.is-goal {
+  border-color: var(--exec-border-visible);
+}
+
+.manager-performance-button.is-coaching {
+  border-color: var(--exec-teal-glow);
+}
+
+.manager-performance-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 13px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 10px;
+}
+
+.manager-performance-period > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--exec-gold-light);
+  font-weight: 800;
+}
+
+.manager-performance-period > strong {
+  color: var(--exec-text-primary);
+}
+
+.manager-performance-period > small {
+  color: var(--exec-text-muted);
+}
+
+.manager-performance-alert {
+  padding: 12px 14px;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 13px;
+  color: var(--exec-text-primary);
+  background: var(--exec-night);
+  font-size: 11px;
+}
+
+.manager-performance-alerts-panel {
+  border-color: var(--exec-rose-glow);
+}
+
+.manager-performance-alert-list {
+  display: grid;
+  gap: 9px;
+}
+
+.manager-performance-alert-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 13px;
+  background: var(--exec-night);
+}
+
+.manager-performance-alert-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 11px;
+  color: var(--exec-rose);
+  background: var(--exec-panel);
+}
+
+.manager-performance-alert-copy {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.manager-performance-alert-copy strong {
+  color: var(--exec-text-primary);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.manager-performance-alert-copy small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+}
+
+.manager-performance-alert-context {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 11px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.manager-performance-alert-context svg {
+  flex: 0 0 auto;
+  color: var(--exec-rose);
+}
+
+.manager-performance-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.manager-performance-summary-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 15px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 15px;
+  background: linear-gradient(145deg, var(--exec-panel), var(--exec-night));
+}
+
+.manager-performance-summary-card.is-risk {
+  border-color: var(--exec-rose-glow);
+}
+
+.manager-performance-summary-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 12px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+}
+
+.manager-performance-summary-icon.is-gold {
+  color: var(--exec-gold-light);
+  border-color: var(--exec-gold-glow);
+}
+
+.manager-performance-summary-icon.is-risk {
+  color: var(--exec-rose);
+  border-color: var(--exec-rose-glow);
+}
+
+.manager-performance-summary-icon.is-teal {
+  color: var(--exec-teal);
+  border-color: var(--exec-teal-glow);
+}
+
+.manager-performance-summary-card > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.manager-performance-summary-card small {
+  color: var(--exec-text-muted);
+  font-size: 9px;
+}
+
+.manager-performance-summary-card strong {
+  overflow: hidden;
+  color: var(--exec-text-hero);
+  font: 600 clamp(16px, 2vw, 21px)/1.1 var(--font-display);
+  text-overflow: ellipsis;
+}
+
+.manager-performance-summary-card .manager-performance-top-name {
+  font: 700 12px/1.3 var(--font-body);
+}
+
+.manager-performance-panel {
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 23px);
+  border: 1px solid var(--exec-border-soft);
+  border-radius: var(--exec-radius-card);
+  background: var(--exec-panel);
+}
+
+.manager-performance-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+}
+
+.manager-performance-section-heading h2 {
+  margin: 6px 0 5px;
+  color: var(--exec-text-hero);
+  font: 500 21px/1.2 var(--font-display);
+}
+
+.manager-performance-section-heading > div > p:last-child {
+  max-width: 700px;
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.manager-performance-count {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.manager-performance-coaching-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--exec-rose-glow);
+  border-radius: 13px;
+  color: var(--exec-rose);
+  background: var(--exec-night);
+}
+
+.manager-performance-coaching-banner > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.manager-performance-coaching-banner > div {
+  display: grid;
+  gap: 3px;
+}
+
+.manager-performance-coaching-banner strong {
+  color: var(--exec-text-primary);
+  font-size: 11px;
+}
+
+.manager-performance-coaching-banner span {
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.manager-performance-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 14px;
+  scrollbar-color: var(--exec-slate) var(--exec-night);
+}
+
+.manager-performance-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.manager-performance-table th {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-muted);
+  background: var(--exec-night);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.manager-performance-table td {
+  padding: 13px;
+  border-bottom: 1px solid var(--exec-border-soft);
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+  vertical-align: middle;
+}
+
+.manager-performance-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.manager-performance-table tbody tr.is-top-performer {
+  background: linear-gradient(90deg, var(--exec-gold-glow), var(--exec-night));
+}
+
+.manager-performance-table tbody tr.is-top-performer td:first-child {
+  box-shadow: inset 3px 0 var(--exec-gold);
+}
+
+.manager-performance-person {
+  display: flex;
+  min-width: 165px;
+  align-items: center;
+  gap: 10px;
+}
+
+.manager-performance-rank {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 9px;
+  color: var(--exec-text-muted);
+  background: var(--exec-night);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.is-top-performer .manager-performance-rank {
+  color: var(--exec-ink);
+  border-color: var(--exec-gold);
+  background: var(--exec-authority-gold);
+}
+
+.manager-performance-rank svg {
+  width: 14px;
+  height: 14px;
+}
+
+.manager-performance-person > div {
+  display: grid;
+  gap: 3px;
+}
+
+.manager-performance-person strong {
+  color: var(--exec-text-primary);
+  font-size: 10px;
+}
+
+.manager-performance-person small {
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  letter-spacing: .06em;
+}
+
+.is-top-performer .manager-performance-person small,
+.is-top-performer .manager-performance-score {
+  color: var(--exec-gold-light);
+}
+
+.manager-performance-score {
+  color: var(--exec-text-primary);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.manager-performance-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 999px;
+  color: var(--exec-text-muted);
+  background: var(--exec-night);
+  font-size: 8px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.manager-performance-trend.is-dropping {
+  color: var(--exec-rose);
+  border-color: var(--exec-rose-glow);
+}
+
+.manager-performance-trend.is-stable {
+  color: var(--exec-emerald);
+  border-color: var(--exec-teal-glow);
+}
+
+.manager-performance-trend-detail {
+  display: block;
+  margin-top: 5px;
+  color: var(--exec-text-muted);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.manager-performance-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 175px;
+}
+
+.manager-performance-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.manager-performance-note svg {
+  flex: 0 0 auto;
+  color: var(--exec-teal);
+}
+
+.manager-performance-empty {
+  display: grid;
+  gap: 5px;
+  padding: 18px;
+  border: 1px dashed var(--exec-border-visible);
+  border-radius: 13px;
+  background: var(--exec-night);
+}
+
+.manager-performance-empty strong {
+  color: var(--exec-text-primary);
+  font-size: 11px;
+}
+
+.manager-performance-empty p {
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.manager-performance-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 18px;
+  background: var(--exec-ink);
+}
+
+.manager-performance-modal {
+  width: min(100%, 560px);
+  max-height: min(90vh, 760px);
+  overflow-y: auto;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: var(--exec-radius-card);
+  background: var(--exec-panel);
+  box-shadow: var(--exec-shadow-floating);
+}
+
+.manager-performance-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 21px 14px;
+  border-bottom: 1px solid var(--exec-border-soft);
+}
+
+.manager-performance-modal-header h2 {
+  margin: 6px 0 4px;
+  color: var(--exec-text-hero);
+  font: 500 21px/1.2 var(--font-display);
+}
+
+.manager-performance-modal-header > div > p:last-child {
+  margin: 0;
+  color: var(--exec-text-muted);
+  font-size: 10px;
+}
+
+.manager-performance-close {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--exec-border-soft);
+  border-radius: 10px;
+  color: var(--exec-text-secondary);
+  background: var(--exec-night);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.manager-performance-close:disabled {
+  color: var(--exec-text-disabled);
+  cursor: wait;
+}
+
+.manager-performance-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 21px 21px;
+}
+
+.manager-performance-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.manager-performance-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.manager-performance-field > span {
+  color: var(--exec-text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.manager-performance-field input,
+.manager-performance-field select,
+.manager-performance-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--exec-border-visible);
+  border-radius: 10px;
+  color: var(--exec-text-primary);
+  background: var(--exec-night);
+  font: 500 11px var(--font-body);
+}
+
+.manager-performance-field textarea {
+  min-height: 94px;
+  resize: vertical;
+}
+
+.manager-performance-field input:focus,
+.manager-performance-field select:focus,
+.manager-performance-field textarea:focus {
+  outline: none;
+  border-color: var(--exec-gold);
+  box-shadow: var(--exec-focus-ring);
+}
+
+.manager-performance-field option {
+  color: var(--exec-text-primary);
+  background: var(--exec-panel);
+}
+
+.manager-performance-form-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 9px;
+  padding-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .manager-performance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .manager-performance-hero {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 20px;
+  }
+
+  .manager-performance-alert-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .manager-performance-alert-card .manager-performance-button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .manager-performance-summary {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .manager-performance-summary-card {
+    padding: 11px;
+  }
+
+  .manager-performance-summary-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .manager-performance-table-wrap {
+    overflow: visible;
+    border: 0;
+  }
+
+  .manager-performance-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .manager-performance-table thead {
+    display: none;
+  }
+
+  .manager-performance-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .manager-performance-table tbody tr {
+    display: grid;
+    gap: 0;
+    padding: 4px 12px;
+    border: 1px solid var(--exec-border-soft);
+    border-radius: 13px;
+    background: var(--exec-night);
+  }
+
+  .manager-performance-table tbody tr.is-top-performer {
+    border-color: var(--exec-gold-glow);
+  }
+
+  .manager-performance-table td {
+    display: grid;
+    grid-template-columns: minmax(105px, .7fr) minmax(0, 1fr);
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--exec-border-soft);
+  }
+
+  .manager-performance-table td:last-child {
+    border-bottom: 0;
+  }
+
+  .manager-performance-table td::before {
+    color: var(--exec-text-muted);
+    content: attr(data-label);
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .manager-performance-person {
+    min-width: 0;
+  }
+
+  .manager-performance-row-actions {
+    min-width: 0;
+  }
+
+  .manager-performance-period {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-performance-form {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+
+  .manager-performance-field.is-wide,
+  .manager-performance-form-actions {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manager-performance-button {
+    transition: none;
+  }
+}

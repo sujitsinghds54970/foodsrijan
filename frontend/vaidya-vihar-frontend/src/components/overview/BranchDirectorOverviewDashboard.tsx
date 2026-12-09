@@ -124,7 +124,7 @@ export default function BranchDirectorOverviewDashboard({
   const rawApiBase =
     process.env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin)
   const API_BASE =
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
@@ -214,7 +214,9 @@ export default function BranchDirectorOverviewDashboard({
     onDrop: onDropPhoto,
     multiple: false,
     accept: {
-      'image/*': ['.png', '.jpg', '.jpeg', '.webp'],
+      'image/png': ['.png'],
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/webp': ['.webp'],
     },
   })
 
@@ -432,7 +434,7 @@ export default function BranchDirectorOverviewDashboard({
             <input
               ref={branchLogoInputRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => onSelectBranchLogo(e.target.files?.[0])}
             />

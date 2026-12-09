@@ -1,21 +1,34 @@
 from __future__ import annotations
 
+from io import BytesIO
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Branch, User
+from app.models.attendance import ManagedAttendanceRecord
 from app.models.ceo import CeoAuditLog
 from app.models.hr import StaffAttendanceLog, StaffProfile, StaffRequest, StaffTask
-from app.models.payroll.models import AdvanceRequest, PayrollRun, PayrollTransaction
+from app.models.workforce import Task
+from app.models.payroll.models import (
+    AdvanceRequest,
+    PayrollRun,
+    PayrollTransaction,
+    Payslip,
+    PayslipDeduction,
+    PayslipEarning,
+)
 from app.services.executive_metrics import ResolvedScope, envelope
 from app.services.file_storage import save_upload
-from app.services.outlet_service import write_audit
+from app.services.outlet_service import emit, write_audit
 from app.services.staff_service import get_staff_profile, serialize_staff, sync_staff_profile, update_staff
 from app.utils.guards import StaffContext, staff_context
 
@@ -29,6 +42,7 @@ class StaffSelfUpdatePayload(BaseModel):
     display_name: str | None = Field(default=None, max_length=150)
     email: EmailStr | None = None
     phone: str | None = Field(default=None, min_length=10, max_length=20)
+    profile_photo_url: str | None = Field(default=None, max_length=2048)
     alternate_phone: str | None = Field(default=None, max_length=20)
     date_of_birth: date | None = None
     gender: str | None = Field(default=None, max_length=32)
@@ -323,27 +337,31 @@ def get_my_tasks(
     context: StaffContext = Depends(staff_context),
     db: Session = Depends(get_db),
 ):
-    profile = _own_profile_or_404(db, context.user)
     query = (
-        db.query(StaffTask)
-        .filter(
-            StaffTask.branch_id == context.outlet_id,
-            or_(StaffTask.assigned_to == context.user.id, StaffTask.StaffEmployee_profile_id == profile.id),
+        db.query(Task)
+        .filter_by(
+            company_id=context.company_id,
+            outlet_id=context.outlet_id,
+            assigned_to=context.user.id,
         )
     )
     total = query.count()
-    rows = query.order_by(StaffTask.deadline.asc().nullslast(), StaffTask.due_date.asc().nullslast(), StaffTask.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    rows = query.order_by(Task.due_date.asc().nullslast(), Task.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     return _envelope(
         {
             "items": [
                 {
                     "id": row.id,
-                    "title": row.title or row.task_name,
+                    "title": row.title,
                     "description": row.description,
                     "status": row.status,
                     "priority": row.priority,
-                    "deadline": row.deadline.isoformat() if row.deadline else None,
+                    "deadline": row.due_date.isoformat() if row.due_date else None,
                     "due_date": row.due_date.isoformat() if row.due_date else None,
+                    "proof_required": row.proof_required,
+                    "proof_photo_url": row.proof_photo_url,
+                    "blocked_reason": row.blocked_reason,
+                    "completed_at": row.completed_at.isoformat() if row.completed_at else None,
                 }
                 for row in rows
             ],
@@ -351,8 +369,62 @@ def get_my_tasks(
         },
         context,
         source_status="empty" if not rows else "complete",
-        sources=["staff_tasks"],
+        sources=["tasks"],
     )
+
+
+@router.put("/me/tasks/{task_id}/status")
+async def update_my_task_status(
+    task_id: int,
+    request: Request,
+    status_value: Literal["in_progress", "completed", "blocked"] = Form(..., alias="status"),
+    blocked_reason: str | None = Form(default=None, max_length=4000),
+    proof_photo: UploadFile | None = File(default=None),
+    context: StaffContext = Depends(staff_context),
+    db: Session = Depends(get_db),
+):
+    task = db.query(Task).filter_by(
+        id=task_id,
+        company_id=context.company_id,
+        outlet_id=context.outlet_id,
+        assigned_to=context.user.id,
+    ).first()
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.status == "completed":
+        raise HTTPException(status_code=409, detail="Completed tasks cannot be changed")
+    clean_blocked_reason = (blocked_reason or "").strip()
+    if status_value == "blocked" and len(clean_blocked_reason) < 3:
+        raise HTTPException(status_code=422, detail="A reason is required when reporting a blocked task")
+    if status_value == "completed" and task.proof_required and proof_photo is None:
+        raise HTTPException(status_code=422, detail="A proof photo is required to complete this task")
+    if proof_photo is not None:
+        asset = await save_upload(proof_photo, "task-proofs", task.id)
+        task.proof_photo_url = str(asset["url"])
+    task.status = status_value
+    task.blocked_reason = clean_blocked_reason or None if status_value == "blocked" else None
+    task.completed_at = datetime.utcnow() if status_value == "completed" else None
+    write_audit(
+        db, context.user, request, "workforce.task_status_updated",
+        resource_type="tasks", resource_id=task.id,
+        company_id=context.company_id, outlet_id=context.outlet_id,
+        changes={"status": task.status, "has_proof": bool(task.proof_photo_url)},
+    )
+    db.commit()
+    db.refresh(task)
+    emit(
+        "workforce.task_status_updated", context.user,
+        company_id=context.company_id, outlet_id=context.outlet_id,
+        resource_type="tasks", resource_id=task.id,
+        data={"status": task.status, "assigned_to": task.assigned_to},
+    )
+    return _envelope({
+        "task": {
+            "id": task.id, "status": task.status, "proof_photo_url": task.proof_photo_url,
+            "blocked_reason": task.blocked_reason,
+            "completed_at": task.completed_at.isoformat() if task.completed_at else None,
+        },
+    }, context, sources=["tasks"])
 
 
 @router.get("/me/payslips")
@@ -362,36 +434,229 @@ def get_my_payslips(
     context: StaffContext = Depends(staff_context),
     db: Session = Depends(get_db),
 ):
-    profile = _own_profile_or_404(db, context.user)
     query = (
-        db.query(PayrollTransaction, PayrollRun)
-        .join(PayrollRun, PayrollRun.id == PayrollTransaction.payroll_run_id)
-        .filter(PayrollTransaction.staff_id == profile.id, PayrollRun.branch_id == context.outlet_id)
+        db.query(Payslip, PayrollRun)
+        .join(PayrollRun, PayrollRun.id == Payslip.payroll_run_id)
+        .filter(
+            Payslip.user_id == context.user.id,
+            PayrollRun.company_id == context.company_id,
+        )
     )
     total = query.count()
-    rows = query.order_by(PayrollRun.year.desc(), PayrollRun.month.desc(), PayrollRun.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    rows = (
+        query.order_by(PayrollRun.year.desc(), PayrollRun.month.desc(), Payslip.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
     return _envelope(
         {
             "items": [
                 {
-                    "payroll_run_id": payroll_run.id,
-                    "month": payroll_run.month,
-                    "year": payroll_run.year,
-                    "status": str(getattr(payroll_run.status, "value", payroll_run.status) or "").lower(),
-                    "base_salary": float(txn.base_salary or 0),
-                    "total_deductions": float(txn.total_deductions or 0),
-                    "net_pay": float(txn.net_pay or 0),
-                    "created_at": payroll_run.created_at.isoformat() if payroll_run.created_at else None,
+                    "id": payslip.id,
+                    "payroll_run_id": run.id,
+                    "label": f"{date(run.year, run.month, 1):%B %Y}",
+                    "month": run.month,
+                    "year": run.year,
+                    "status": getattr(run.status, "value", run.status),
+                    "total_gross": float(payslip.total_gross or 0),
+                    "total_deductions": float(payslip.total_deductions or 0),
+                    "net_pay": float(payslip.net_pay or 0),
+                    "total_ctc": float(payslip.total_ctc or 0),
+                    "generated_at": payslip.created_at.isoformat() if payslip.created_at else None,
+                    "pdf_url": f"/api/staff/me/payslips/{payslip.id}/pdf",
                 }
-                for txn, payroll_run in rows
+                for payslip, run in rows
             ],
             "pagination": {"page": page, "page_size": page_size, "total": total},
-            "source_status": "complete" if rows else "partial",
         },
         context,
         source_status="empty" if not rows else "complete",
-        sources=["payroll_transactions", "payroll_runs"],
-        missing_sources=[] if rows else ["payroll_transactions"],
+        sources=["payslips", "payroll_runs"],
+        missing_sources=[] if rows else ["payslips"],
+    )
+
+
+def _owned_payslip(
+    db: Session,
+    context: StaffContext,
+    payslip_id: int,
+) -> tuple[Payslip, PayrollRun]:
+    row = (
+        db.query(Payslip, PayrollRun)
+        .join(PayrollRun, PayrollRun.id == Payslip.payroll_run_id)
+        .filter(
+            Payslip.id == payslip_id,
+            Payslip.user_id == context.user.id,
+            PayrollRun.company_id == context.company_id,
+        )
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Payslip not found")
+    return row
+
+
+def _payslip_details(
+    db: Session,
+    context: StaffContext,
+    payslip_id: int,
+) -> dict[str, Any]:
+    payslip, run = _owned_payslip(db, context, payslip_id)
+    period_start = date(run.year, run.month, 1)
+    period_end = (
+        date(run.year + 1, 1, 1)
+        if run.month == 12
+        else date(run.year, run.month + 1, 1)
+    )
+    attendance = (
+        db.query(ManagedAttendanceRecord)
+        .filter(
+            ManagedAttendanceRecord.company_id == context.company_id,
+            ManagedAttendanceRecord.staff_id == context.user.id,
+            ManagedAttendanceRecord.work_date >= period_start,
+            ManagedAttendanceRecord.work_date < period_end,
+            ManagedAttendanceRecord.review_status == "valid",
+            ManagedAttendanceRecord.clock_out.is_not(None),
+        )
+        .all()
+    )
+    worked_hours = sum(
+        (record.clock_out - record.clock_in).total_seconds() / 3600
+        for record in attendance
+        if record.clock_out is not None
+    )
+    earnings = (
+        db.query(PayslipEarning)
+        .filter(PayslipEarning.payslip_id == payslip.id)
+        .order_by(PayslipEarning.id)
+        .all()
+    )
+    deductions = (
+        db.query(PayslipDeduction)
+        .filter(PayslipDeduction.payslip_id == payslip.id)
+        .order_by(PayslipDeduction.id)
+        .all()
+    )
+    overtime_earning = next(
+        (earning for earning in earnings if earning.type == "overtime"),
+        None,
+    )
+    overtime_hours = 0.0
+    if overtime_earning and overtime_earning.source_reference:
+        _, _, value = overtime_earning.source_reference.partition("=")
+        if value:
+            overtime_hours = float(value)
+    run_status = getattr(run.status, "value", run.status)
+    return {
+        "id": payslip.id,
+        "payroll_run_id": run.id,
+        "month": run.month,
+        "year": run.year,
+        "label": f"{period_start:%B %Y}",
+        "status": run_status,
+        "total_gross": float(payslip.total_gross or 0),
+        "total_deductions": float(payslip.total_deductions or 0),
+        "net_pay": float(payslip.net_pay or 0),
+        "employer_pf": float(payslip.employer_pf or 0),
+        "employer_esi": float(payslip.employer_esi or 0),
+        "gratuity_accrual": float(payslip.gratuity_accrual or 0),
+        "total_ctc": float(payslip.total_ctc or 0),
+        "generated_at": payslip.created_at.isoformat() if payslip.created_at else None,
+        "pdf_url": f"/api/staff/me/payslips/{payslip.id}/pdf",
+        "earnings": [
+            {
+                "type": earning.type,
+                "amount": float(earning.amount or 0),
+                "source_reference": earning.source_reference,
+            }
+            for earning in earnings
+        ],
+        "deductions": [
+            {
+                "type": deduction.type,
+                "amount": float(deduction.amount or 0),
+                "calculation_rule_applied": deduction.calculation_rule_applied,
+            }
+            for deduction in deductions
+        ],
+        "attendance_summary": {
+            "days_worked": len(attendance),
+            "hours_worked": round(worked_hours, 2),
+            "overtime_hours": overtime_hours,
+        },
+    }
+
+
+@router.get("/me/payslips/{payslip_id}")
+def get_my_payslip(
+    payslip_id: int,
+    context: StaffContext = Depends(staff_context),
+    db: Session = Depends(get_db),
+):
+    return _envelope(
+        _payslip_details(db, context, payslip_id),
+        context,
+        sources=["payslips", "payslip_earnings", "payslip_deductions", "attendance"],
+    )
+
+
+@router.get("/me/payslips/{payslip_id}/pdf")
+def download_my_payslip(
+    payslip_id: int,
+    context: StaffContext = Depends(staff_context),
+    db: Session = Depends(get_db),
+):
+    detail = _payslip_details(db, context, payslip_id)
+    buffer = BytesIO()
+    document = canvas.Canvas(buffer, pagesize=A4)
+    document.setTitle(f"Payslip {detail['label']}")
+    document.setFont("Helvetica-Bold", 18)
+    document.drawString(48, 790, "Payslip")
+    document.setFont("Helvetica", 11)
+    document.drawString(48, 768, f"Period: {detail['label']}")
+    document.drawString(48, 750, f"Status: {detail['status']}")
+    document.drawString(48, 724, f"Gross earnings: INR {detail['total_gross']:,.2f}")
+    document.drawString(48, 706, f"Total deductions: INR {detail['total_deductions']:,.2f}")
+    document.drawString(48, 688, f"Net pay: INR {detail['net_pay']:,.2f}")
+    document.drawString(48, 670, f"Fully burdened CTC: INR {detail['total_ctc']:,.2f}")
+
+    y = 632
+    document.setFont("Helvetica-Bold", 12)
+    document.drawString(48, y, "Earnings")
+    y -= 18
+    document.setFont("Helvetica", 10)
+    for item in detail["earnings"]:
+        document.drawString(54, y, item["type"].replace("_", " ").title())
+        document.drawRightString(545, y, f"INR {item['amount']:,.2f}")
+        y -= 16
+    y -= 8
+    document.setFont("Helvetica-Bold", 12)
+    document.drawString(48, y, "Deductions")
+    y -= 18
+    document.setFont("Helvetica", 10)
+    for item in detail["deductions"]:
+        document.drawString(54, y, item["type"].replace("_", " ").title())
+        document.drawRightString(545, y, f"INR {item['amount']:,.2f}")
+        y -= 16
+    y -= 8
+    document.setFont("Helvetica-Bold", 12)
+    document.drawString(48, y, "Attendance summary")
+    y -= 18
+    document.setFont("Helvetica", 10)
+    document.drawString(54, y, f"Approved days worked: {detail['attendance_summary']['days_worked']}")
+    y -= 16
+    document.drawString(54, y, f"Approved hours worked: {detail['attendance_summary']['hours_worked']:.2f}")
+    y -= 16
+    document.drawString(54, y, f"Overtime hours: {detail['attendance_summary']['overtime_hours']:.2f}")
+    document.showPage()
+    document.save()
+    buffer.seek(0)
+    filename = f"payslip_{detail['year']}_{detail['month']:02}.pdf"
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

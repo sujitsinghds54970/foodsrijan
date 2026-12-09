@@ -28,6 +28,7 @@ export interface StaffRecord {
   phone?: string | null;
   mobile?: string | null;
   photo_url?: string | null;
+  profile_photo_url?: string | null;
   status?: string | null;
   is_active?: boolean | null;
   joined_at?: string | null;
@@ -109,6 +110,189 @@ export interface StaffStatsData {
 export interface StaffWorkspaceData {
   me: StaffRecord;
   outlet: Record<string, unknown> | null;
+}
+
+export interface TrainingModule {
+  id: number;
+  title: string;
+  content_type: 'video' | 'text' | 'pdf';
+  content_url: string | null;
+  order: number;
+  completed: boolean;
+}
+
+export interface TrainingCourse {
+  id?: number;
+  course_id?: number;
+  title: string;
+  description?: string | null;
+  duration_minutes?: number;
+  is_mandatory?: boolean;
+  target_role?: string;
+  due_date?: string | null;
+  status?: string;
+  completion_percent?: number;
+  modules?: TrainingModule[];
+  category?: { id: number; name: string } | null;
+}
+
+export interface TrainingDashboardData {
+  assigned_courses: TrainingCourse[];
+  completion: { completed: number; total: number; percent: number };
+  expiring_certifications: Array<{
+    id: number;
+    name: string;
+    expiry_date: string;
+    days_until_expiry: number;
+  }>;
+  skill_gaps: Array<{
+    skill_name: string;
+    required_level: number;
+    current_level: number;
+    gap: number;
+    recommended_courses: Array<{ id: number; title: string }>;
+  }>;
+  competency_matrix: TrainingDashboardData['skill_gaps'];
+  gamification?: {
+    xp_points: number;
+    level: number;
+    level_name: string;
+    badges: Array<{
+      id: number;
+      name: string;
+      icon_url: string | null;
+      earned_at: string;
+    }>;
+  };
+  career_pathway?: {
+    current_role: string | null;
+    next_role_name: string | null;
+    completed_skills: number;
+    required_skills: number;
+    progress_percent: number;
+    is_configured: boolean;
+    skills: Array<{
+      skill_name: string;
+      current_level: number;
+      required_level: number;
+      complete: boolean;
+    }>;
+  };
+}
+
+export interface TrainingLeaderboardEntry {
+  rank: number;
+  user_id: number;
+  name: string;
+  role: string | null;
+  xp_points: number;
+  is_current_user: boolean;
+}
+
+export interface TrainingSessionRecord {
+  id: number;
+  course_id: number;
+  course_title: string;
+  trainer_name: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  location_or_link: string;
+}
+
+export interface TrainingCertification {
+  id: number;
+  name: string;
+  issued_date: string | null;
+  expiry_date: string | null;
+  certificate_url: string | null;
+  days_until_expiry: number | null;
+}
+
+export interface PerformanceGoal {
+  id: number;
+  title: string;
+  description: string | null;
+  target_value: number;
+  current_value: number;
+  progress_percentage: number;
+  deadline: string | null;
+  status: 'pending' | 'in_progress' | 'achieved' | 'missed' | string;
+}
+
+export interface PerformanceKpi {
+  kpi_name: string;
+  weight_percentage: number;
+  target_value: number;
+  actual_value: number | null;
+  unit: string;
+  contribution: number | null;
+  data_available: boolean;
+}
+
+export interface PerformanceCycleRecord {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+}
+
+export interface PerformanceDashboardData {
+  period: { start_date: string; end_date: string };
+  cycle: PerformanceCycleRecord | null;
+  splh: number | null;
+  cplh: number | null;
+  outlet_average: { splh: number | null; cplh: number | null };
+  overall_score: number | null;
+  active_goals: PerformanceGoal[];
+}
+
+export interface PerformanceScorecardData {
+  cycle: PerformanceCycleRecord | null;
+  overall_score: number | null;
+  kpi_breakdown: PerformanceKpi[];
+  status: 'draft' | 'finalized' | string;
+  manager_remarks: string | null;
+}
+
+export interface PerformanceCoachingData {
+  coaching_records: Array<{
+    id: number;
+    manager_id: number;
+    date: string;
+    feedback_type: 'positive' | 'constructive' | string;
+    notes: string;
+    follow_up_date: string | null;
+    role_name: string;
+  }>;
+  peer_feedback: Array<{
+    id: number;
+    given_by: number;
+    date: string;
+    feedback_text: string;
+    role_name: string;
+  }>;
+}
+
+export interface PerformanceRecognition {
+  id: number;
+  badge_name: string;
+  date: string;
+  reason: string;
+  awarded_by: number;
+}
+
+export interface PerformanceGuestFeedbackData {
+  period: { start_date: string; end_date: string };
+  feedback_count: number;
+  average_csat: number | null;
+  items: Array<{
+    id: number;
+    csat_score: number;
+    comment: string | null;
+    date: string;
+  }>;
 }
 
 const asObject = (value: unknown): Record<string, unknown> | null => (
@@ -246,8 +430,11 @@ export const staffApi = {
   ).data,
 
   uploadMyPhoto: async (file: File) => {
-    const asset = await superCeoProfileApi.upload('profile-photo', file);
-    return staffApi.updateMe({ photo_url: asset.url });
+    const formData = new FormData();
+    formData.append('file', file);
+    return (
+      await api.post<ApiEnvelope<Record<string, unknown>>>(`${STAFF_SELF_API_BASE}/photo`, formData)
+    ).data;
   },
 
   getMyOutlet: async () => (
@@ -268,6 +455,69 @@ export const staffApi = {
 
   getMyPayslips: async () => (
     await api.get<ApiEnvelope<Record<string, unknown>>>(`${STAFF_SELF_API_BASE}/payslips`)
+  ).data,
+
+  getMyTrainingDashboard: async () => (
+    await api.get<TrainingDashboardData>(`${STAFF_SELF_API_BASE}/training/dashboard`)
+  ).data,
+
+  getMyTrainingCatalogue: async () => (
+    await api.get<{ items: TrainingCourse[] }>(`${STAFF_SELF_API_BASE}/training/catalogue`)
+  ).data,
+
+  getMyTrainingCertifications: async () => (
+    await api.get<{ items: TrainingCertification[] }>(`${STAFF_SELF_API_BASE}/training/certifications`)
+  ).data,
+
+  getMyTrainingLeaderboard: async () => (
+    await api.get<{
+      items: TrainingLeaderboardEntry[];
+      current_user_rank: number | null;
+      current_user_xp: number | null;
+    }>(`${STAFF_SELF_API_BASE}/training/leaderboard`)
+  ).data,
+
+  getMyTrainingCalendar: async () => (
+    await api.get<{ items: TrainingSessionRecord[] }>(`${STAFF_SELF_API_BASE}/training/calendar`)
+  ).data,
+
+  getMyPerformanceDashboard: async () => (
+    await api.get<PerformanceDashboardData>(`${STAFF_SELF_API_BASE}/performance/dashboard`)
+  ).data,
+
+  getMyPerformanceScorecard: async () => (
+    await api.get<PerformanceScorecardData>(`${STAFF_SELF_API_BASE}/performance/scorecard`)
+  ).data,
+
+  getMyPerformanceGoals: async () => (
+    await api.get<{ goals: PerformanceGoal[] }>(`${STAFF_SELF_API_BASE}/performance/goals`)
+  ).data,
+
+  getMyPerformanceCoaching: async () => (
+    await api.get<PerformanceCoachingData>(`${STAFF_SELF_API_BASE}/performance/coaching`)
+  ).data,
+
+  getMyPerformanceRecognition: async () => (
+    await api.get<{ recognition: PerformanceRecognition[] }>(`${STAFF_SELF_API_BASE}/performance/recognition`)
+  ).data,
+
+  getMyPerformanceGuestFeedback: async () => (
+    await api.get<PerformanceGuestFeedbackData>(`${STAFF_SELF_API_BASE}/performance/guest-feedback`)
+  ).data,
+
+  completeMyTrainingProgress: async (courseId: number, moduleId?: number) => (
+    await api.post<{ course_id: number; completed: boolean; completion_percent: number; xp_awarded: number }>(
+      `${STAFF_SELF_API_BASE}/training/courses/${courseId}/progress`,
+      moduleId ? { module_id: moduleId } : {},
+    )
+  ).data,
+
+  getMyPayslip: async (payslipId: number | string) => (
+    await api.get<ApiEnvelope<Record<string, unknown>>>(`${STAFF_SELF_API_BASE}/payslips/${payslipId}`)
+  ).data,
+
+  downloadMyPayslip: async (payslipId: number | string) => (
+    await api.get<Blob>(`${STAFF_SELF_API_BASE}/payslips/${payslipId}/pdf`, { responseType: 'blob' })
   ).data,
 
   submitRequest: async (data: Record<string, unknown>) => (

@@ -9,6 +9,8 @@ import {
   PulseIcon,
   ShieldIcon,
 } from '../../../components/SuperCEO/icons';
+import CredentialManagement from '../../../components/security/CredentialManagement';
+import WebAuthnEnrollment from '../../../components/security/WebAuthnEnrollment';
 import {
   ProfileActivity,
   ProfileEntry,
@@ -260,7 +262,7 @@ function UploadField({
       </div>
       <div className="exec-profile-upload-copy">
         <strong>{title}</strong>
-        <span>PNG, JPG, WebP or SVG · maximum 5 MB</span>
+        <span>PNG, JPG, or WebP · maximum 5 MB</span>
         <button type="button" className="exec-button exec-button-secondary" onClick={() => inputRef.current?.click()} disabled={busy}>
           {busy ? 'Uploading…' : imageUrl ? 'Replace image' : 'Upload image'}
         </button>
@@ -269,7 +271,7 @@ function UploadField({
         ref={inputRef}
         className="exec-visually-hidden"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         aria-label={`Upload ${title.toLowerCase()}`}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -625,6 +627,8 @@ export default function ProfilePage({
           </div>
           <div className="exec-section-heading"><div><p className="exec-eyebrow">Account recovery</p><h2>Recovery channels</h2></div></div>
           <div className="exec-profile-field-grid">{renderFields(recoveryFields)}</div>
+          <CredentialManagement />
+          <WebAuthnEnrollment />
         </>
       )}
 

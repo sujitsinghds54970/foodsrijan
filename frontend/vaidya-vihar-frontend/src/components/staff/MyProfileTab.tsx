@@ -115,7 +115,15 @@ export default function MyProfileTab() {
     }
   }
 
-  const dropzone = useDropzone({ onDrop, accept: { 'image/*': [] }, maxFiles: 1 })
+  const dropzone = useDropzone({
+    onDrop,
+    accept: {
+      'image/png': ['.png'],
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/webp': ['.webp'],
+    },
+    maxFiles: 1,
+  })
 
   const submitLeaveRequest = async () => {
     if (!leaveStartDate || !leaveEndDate || !leaveReason.trim()) {

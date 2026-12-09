@@ -327,7 +327,7 @@ export default function DailyOperations({ branchId }: DailyOperationsProps) {
 
   const rawApiBase = (process as any).env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin)
   const API_BASE =
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'

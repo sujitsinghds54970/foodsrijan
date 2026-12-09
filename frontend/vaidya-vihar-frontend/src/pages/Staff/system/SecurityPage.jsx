@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import { apiErrorMessage } from '../../../services/companyManagementApi';
 import { staffApi } from '../../../services/staffApi';
 import { LoadingBlock, PageHeader, SectionEmpty, formatDateTime, readCollection } from '../shared/staffShared';
+import CredentialManagement from '../../../components/security/CredentialManagement';
+import WebAuthnEnrollment from '../../../components/security/WebAuthnEnrollment';
 
 const initialPassword = { current_password: '', new_password: '', confirm_password: '' };
 
@@ -90,6 +92,8 @@ export default function SecurityPage() {
           ) : null}
         </section>
       </div>
+      <CredentialManagement />
+      <WebAuthnEnrollment />
     </div>
   );
 }

@@ -508,6 +508,30 @@
   text-transform: uppercase;
 }
 
+.staff-form-field .staff-required-indicator,
+.staff-form-field .field-error {
+  color: #ff6b78;
+}
+
+.staff-form-field .staff-optional-indicator {
+  color: var(--exec-text-tertiary);
+  font-size: 9px;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+
+.staff-form-field input[aria-invalid="true"],
+.staff-form-field select[aria-invalid="true"],
+.staff-form-field textarea[aria-invalid="true"] {
+  border-color: #ff6b78;
+  box-shadow: 0 0 0 2px rgba(255, 107, 120, .16);
+}
+
+.staff-form-field .field-error {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .staff-form-field > small {
   color: var(--exec-text-muted);
   font-size: 11px;

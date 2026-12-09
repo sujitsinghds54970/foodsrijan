@@ -207,7 +207,20 @@ export const requestErrorMessage = (error: unknown, fallback: string): string =>
 };
 
 export const resolveAssetUrl = (value: string): string => {
-  if (!value.startsWith('/uploads/')) return value;
-  const baseUrl = api.defaults.baseURL || (typeof window !== 'undefined' ? window.location.origin : '');
-  return baseUrl ? new URL(value, baseUrl).toString() : value;
+  if (typeof window === 'undefined') return value;
+  const baseUrl = api.defaults.baseURL || window.location.origin;
+  try {
+    const resolved = new URL(value, baseUrl);
+    if (
+      resolved.pathname.startsWith('/uploads/')
+      || resolved.pathname.startsWith('/api/files/')
+      || resolved.hostname === 'localhost'
+      || resolved.hostname === '127.0.0.1'
+    ) {
+      return new URL(`${resolved.pathname}${resolved.search}${resolved.hash}`, window.location.origin).toString();
+    }
+    return resolved.toString();
+  } catch {
+    return value;
+  }
 };

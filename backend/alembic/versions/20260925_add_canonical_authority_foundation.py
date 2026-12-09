@@ -20,7 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     with op.batch_alter_table("users") as batch_op:
         batch_op.add_column(
-            sa.Column("is_super_ceo", sa.Boolean(), nullable=False, server_default=sa.text("0"))
+            sa.Column("is_super_ceo", sa.Boolean(), nullable=False, server_default=sa.false())
         )
 
     op.create_table(
@@ -29,7 +29,7 @@ def upgrade() -> None:
         sa.Column("code", sa.String(length=100), nullable=False, unique=True),
         sa.Column("name", sa.String(length=150), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_profile_types_id"), "profile_types", ["id"], unique=False)
@@ -43,7 +43,7 @@ def upgrade() -> None:
         sa.Column("company_id", sa.Integer(), sa.ForeignKey("companies.id"), nullable=True),
         sa.Column("brand_id", sa.Integer(), sa.ForeignKey("brands.id"), nullable=True),
         sa.Column("branch_id", sa.Integer(), sa.ForeignKey("branches.id"), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_profile_memberships_id"), "profile_memberships", ["id"], unique=False)
@@ -61,7 +61,7 @@ def upgrade() -> None:
         sa.Column("company_id", sa.Integer(), sa.ForeignKey("companies.id"), nullable=True),
         sa.Column("brand_id", sa.Integer(), sa.ForeignKey("brands.id"), nullable=True),
         sa.Column("branch_id", sa.Integer(), sa.ForeignKey("branches.id"), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_role_assignments_id"), "role_assignments", ["id"], unique=False)

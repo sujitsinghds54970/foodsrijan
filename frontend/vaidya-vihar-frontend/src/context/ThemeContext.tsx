@@ -13,7 +13,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const CACHE_KEY = 'foodsrijan.platform-theme';
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = window.location.origin;
 
 const flattenTokens = (value: unknown, prefix = 'fs'): Record<string, string> => {
   if (!value || typeof value !== 'object') return {};

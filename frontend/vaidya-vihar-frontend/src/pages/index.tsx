@@ -6,7 +6,6 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import Login from '../components/auth/Login'
 import Registration from '../components/auth/Registration'
 import Dashboard from '../components/dashboard/Dashboard'
-import CustomerPortal from '../components/dashboard/PatientPortal'
 import SuperCEOWorkspace from './SuperCEO/layout/SuperCEOWorkspace'
 import SuperCEOAccessGuard from './SuperCEO/layout/SuperCEOAccessGuard'
 import { isManagerRole } from '../services/managerApi'
@@ -21,6 +20,10 @@ const DepartmentsPage = React.lazy(() => import('./SuperCEO/people/DepartmentsPa
 const DepartmentHeadsPage = React.lazy(() => import('./SuperCEO/people/DepartmentHeadsPage'))
 const TalentPage = React.lazy(() => import('./SuperCEO/people/TalentPage'))
 const AttendancePortfolioPage = React.lazy(() => import('./SuperCEO/people/AttendancePortfolioPage'))
+const TrainingAnalyticsPage = React.lazy(() => import('./CompanyCEO/command/TrainingAnalyticsPage'))
+const AcademyAdminPage = React.lazy(() => import('./CompanyCEO/command/AcademyAdminPage'))
+const PerformanceAdminPage = React.lazy(() => import('./CompanyCEO/command/PerformanceAdminPage'))
+const PerformanceAnalyticsPage = React.lazy(() => import('./CompanyCEO/command/PerformanceAnalyticsPage'))
 const CompaniesPage = React.lazy(() => import('./SuperCEO/business/CompaniesPage'))
 const CompanyWizardPage = React.lazy(() => import('./SuperCEO/business/CompanyWizardPage'))
 const CompanyDetailPage = React.lazy(() => import('./SuperCEO/business/CompanyDetailPage'))
@@ -63,12 +66,10 @@ export default function Home() {
   const location = useLocation()
   const [showRegistration, setShowRegistration] = useState(false)
   const pathname = location.pathname
-  const hasCustomerSession = typeof window !== 'undefined' && Boolean(localStorage.getItem('patient_portal_token'))
   const normalizedRole = (user?.role || '').trim().toLowerCase()
   const isCompanyCeoRole = normalizedRole === 'company_ceo'
   const isManagerRoleUser = isManagerRole(user?.role)
   const isSuperAdminRole = Boolean(user?.is_super_admin || normalizedRole === 'super_admin' || normalizedRole === 'super_ceo')
-  const isCustomerRoute = pathname.startsWith('/patient-portal')
   const isSuperAdminRoute = pathname.startsWith('/super-admin') || pathname.startsWith('/super-ceo')
   const isCompanyCeoRoute = pathname.startsWith('/company-ceo')
   const isManagerRoute = pathname.startsWith('/manager')
@@ -114,19 +115,11 @@ export default function Home() {
   }
 
   if (!user) {
-    if (isCustomerRoute || hasCustomerSession) {
-      return <CustomerPortal activeTab="patient-portal" />
-    }
-
     return showRegistration ? (
       <Registration onSwitchToLogin={() => setShowRegistration(false)} />
     ) : (
       <Login onSwitchToRegistration={() => setShowRegistration(true)} />
     )
-  }
-
-  if ((user.role || '').trim().toLowerCase() === 'patient') {
-    return <CustomerPortal activeTab="patient-portal" />
   }
 
   if (isCompanyCeoRoute) {
@@ -175,7 +168,7 @@ export default function Home() {
             <Route path="inventory/wastage" element={<Navigate to="/manager/finance/recipes" replace />} />
             <Route path="people/team" element={<Navigate to="/manager/team/staff" replace />} />
             <Route path="people/attendance" element={<Navigate to="/manager/team/attendance" replace />} />
-            <Route path="people/training" element={<Navigate to="/manager/team/staff" replace />} />
+            <Route path="people/training" element={<Navigate to="/manager/team/training" replace />} />
             <Route path="commercial/sales" element={<Navigate to="/manager/commercial/orders" replace />} />
             <Route path="compliance/food-safety" element={<Navigate to="/manager/quality/food-safety" replace />} />
             <Route path="compliance/audits" element={<Navigate to="/manager/quality/security" replace />} />
@@ -225,6 +218,10 @@ export default function Home() {
             <Route path="people/department-heads" element={<DepartmentHeadsPage />} />
             <Route path="people/talent" element={<TalentPage />} />
             <Route path="people/attendance" element={<AttendancePortfolioPage />} />
+            <Route path="people/training" element={<TrainingAnalyticsPage scope="group" />} />
+            <Route path="people/academy-admin" element={<AcademyAdminPage scope="super" />} />
+            <Route path="people/performance-admin" element={<PerformanceAdminPage scope="super" />} />
+            <Route path="people/performance" element={<PerformanceAnalyticsPage scope="group" />} />
             <Route path="business/companies" element={<CompaniesPage />} />
             <Route path="business/companies/new" element={<CompanyWizardPage />} />
             <Route path="business/companies/:companyId" element={<CompanyDetailPage />} />

@@ -544,7 +544,7 @@ export default function AccountsModule({ branchId }: AccountsModuleProps) {
                             try {
                               const result = await generateInvoicePdf(invoice.id)
                               toast.success('PDF generated')
-                              const pdfHref = result.pdf_url.startsWith('http') ? result.pdf_url : `http://127.0.0.1:8000${result.pdf_url}`
+                              const pdfHref = result.pdf_url.startsWith('http') ? result.pdf_url : `${window.location.origin}${result.pdf_url}`
                               window.open(pdfHref, '_blank', 'noopener,noreferrer')
                               await loadAllData()
                             } catch {
@@ -557,7 +557,7 @@ export default function AccountsModule({ branchId }: AccountsModuleProps) {
                         </button>
                         {invoice.pdf_url && (
                           <a
-                            href={invoice.pdf_url.startsWith('http') ? invoice.pdf_url : `http://127.0.0.1:8000${invoice.pdf_url}`}
+                            href={invoice.pdf_url.startsWith('http') ? invoice.pdf_url : `${window.location.origin}${invoice.pdf_url}`}
                             target="_blank"
                             rel="noreferrer"
                             className="rounded bg-slate-200 px-2 py-1 text-xs text-slate-700"
@@ -696,7 +696,7 @@ export default function AccountsModule({ branchId }: AccountsModuleProps) {
                     <td className="px-3 py-2">{expense.description || '-'}</td>
                     <td className="px-3 py-2">
                       {expense.attachment_url ? (
-                        <a href={`http://127.0.0.1:8000${expense.attachment_url}`} target="_blank" rel="noreferrer" className="text-cyan-700 underline">
+                        <a href={`${window.location.origin}${expense.attachment_url}`} target="_blank" rel="noreferrer" className="text-cyan-700 underline">
                           View
                         </a>
                       ) : (

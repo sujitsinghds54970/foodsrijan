@@ -35,7 +35,7 @@ def upgrade() -> None:
     if "can_access_daily_ops" not in staff_cols:
         op.add_column(
             "staff_profiles",
-            sa.Column("can_access_daily_ops", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("can_access_daily_ops", sa.Boolean(), nullable=False, server_default=sa.false()),
         )
 
 
@@ -50,5 +50,5 @@ def downgrade() -> None:
     if "daily_ops_enabled_for_staff" not in branch_cols:
         op.add_column(
             "branches",
-            sa.Column("daily_ops_enabled_for_staff", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("daily_ops_enabled_for_staff", sa.Boolean(), nullable=False, server_default=sa.false()),
         )

@@ -9,11 +9,16 @@ from app.models.payroll.models import (
     PayrollRun,
     PayrollRunStatus,
     PayrollTransaction,
+    Payslip,
+    PayslipDeduction,
+    PayslipEarning,
     ReimbursementClaim,
     ReimbursementStatus,
     SalaryGrade,
+    SalaryStructure,
     StaffSalaryConfig,
     StaffTaxDeclaration,
+    StatutoryRule,
 )
 
 __all__ = [
@@ -27,9 +32,14 @@ __all__ = [
     "PayrollRun",
     "PayrollRunStatus",
     "PayrollTransaction",
+    "Payslip",
+    "PayslipDeduction",
+    "PayslipEarning",
     "ReimbursementClaim",
     "ReimbursementStatus",
     "SalaryGrade",
+    "SalaryStructure",
     "StaffSalaryConfig",
     "StaffTaxDeclaration",
+    "StatutoryRule",
 ]

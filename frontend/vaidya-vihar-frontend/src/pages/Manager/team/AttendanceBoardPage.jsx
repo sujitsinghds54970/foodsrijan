@@ -9,12 +9,40 @@ import { LoadingBlock, PageHeader, SectionEmpty, formatDateTime, readCollection 
 import '../../../styles/attendance.css';
 import '../../../styles/staff.css';
 
+function AttendanceSelfie({ recordId }) {
+  const [state, setState] = useState({ loading: true, url: '', error: false });
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    attendanceApi.managerSelfie(recordId, 'in').then((blob) => {
+      const url = URL.createObjectURL(blob);
+      if (active) {
+        objectUrl = url;
+        setState({ loading: false, url, error: false });
+      } else {
+        URL.revokeObjectURL(url);
+      }
+    }).catch(() => {
+      if (active) setState({ loading: false, url: '', error: true });
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [recordId]);
+
+  if (state.url) return <img src={state.url} alt="Clock-in selfie" />;
+  if (state.error) return <span className="attendance-selfie-error" role="status">Selfie unavailable</span>;
+  return <span className="attendance-selfie-loading" role="status">{state.loading ? 'Loading selfie…' : ''}</span>;
+}
+
 export default function AttendanceBoardPage() {
   const { outlet } = useOutletContext();
   const [state, setState] = useState({ loading: true, team: [], records: [], shifts: [], error: '', teamError: '' });
   const [shiftForm, setShiftForm] = useState({ name: '', start_time: '09:00', end_time: '17:00', grace_minutes: 10 });
   const [assignment, setAssignment] = useState({ staff_id: '', shift_id: '', work_date: localDate() });
-  const [fence, setFence] = useState({ latitude: '', longitude: '', radius_meters: '100', enabled: true });
+  const [fence, setFence] = useState({ latitude: '', longitude: '', radius_meters: '100', enabled: true, source: 'unconfigured' });
   const [fenceError, setFenceError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -39,7 +67,7 @@ export default function AttendanceBoardPage() {
     attendanceApi.geofence().then((response) => {
       if (active && response.data.geofence) {
         const current = response.data.geofence;
-        setFence({ latitude: String(current.latitude), longitude: String(current.longitude), radius_meters: String(current.radius_meters), enabled: current.enabled });
+        setFence({ latitude: String(current.latitude), longitude: String(current.longitude), radius_meters: String(current.radius_meters), enabled: current.enabled, source: current.source });
       }
     }).catch((error) => {
       if (active) setFenceError(apiErrorMessage(error, 'Geofence could not be loaded.'));
@@ -53,6 +81,7 @@ export default function AttendanceBoardPage() {
     setFenceError('');
     try {
       await attendanceApi.saveGeofence({ latitude: Number(fence.latitude), longitude: Number(fence.longitude), radius_meters: Number(fence.radius_meters), enabled: fence.enabled });
+      setFence((current) => ({ ...current, source: 'configured' }));
       toast.success('Outlet geofence saved.');
     } catch (error) {
       setFenceError(apiErrorMessage(error, 'Geofence could not be saved.'));
@@ -94,7 +123,7 @@ export default function AttendanceBoardPage() {
 
   return (
     <div className="staff-page">
-      <PageHeader eyebrow="Manager · Team" title="Attendance & shifts" description={`Managed clocked-in staff at ${outlet?.name || 'your outlet'}. Updates on attendance events and every minute.`} action={<button type="button" className="manager-inline-action" onClick={() => void load()}>Refresh now</button>} />
+      <PageHeader eyebrow="Manager · Team" title="Attendance & shifts" description={`Live attendance for ${localDate()} at ${outlet?.name || 'your outlet'}. Updates on attendance events and every minute.`} action={<button type="button" className="manager-inline-action" onClick={() => void load()}>Refresh now</button>} />
       <nav className="attendance-links" aria-label="Attendance sections"><Link to="/manager/team/attendance">Live board</Link><Link to="/manager/team/attendance/suspicious">Review exceptions</Link></nav>
       {state.loading ? <LoadingBlock label="Loading outlet attendance" /> : null}
       {!state.loading && state.error ? <div role="alert" className="manager-inline-state"><strong>Live attendance unavailable.</strong><span>{state.error}</span><button type="button" className="manager-inline-action" onClick={() => void load()}>Retry</button></div> : null}
@@ -102,9 +131,9 @@ export default function AttendanceBoardPage() {
         <>
         <section className="manager-panel">
           <div className="manager-section-heading"><div><h2>On shift now · {onShift.length}</h2><p>Open clock-in records for today. This is not a scheduled roster or absence report.</p></div></div>
-          <div className="staff-summary-strip"><div><span>Clocked in today</span><strong>{state.records.length}</strong></div><div><span>Flagged entries</span><strong>{state.records.filter((record) => record.flags?.length).length}</strong></div><div><span>Currently on shift</span><strong>{onShift.length}</strong></div></div>
+          <div className="staff-summary-strip"><div><span>Clocked in today</span><strong>{state.records.length}</strong></div><div><span>Pending review</span><strong>{state.records.filter((record) => record.review_status === 'flagged').length}</strong></div><div><span>Currently on shift</span><strong>{onShift.length}</strong></div></div>
           {onShift.length ? <ol className="staff-record-list">{onShift.map((record) => (
-            <li key={record.id}><div><strong>{state.team.find((person) => person.id === record.staff_id)?.full_name || `Staff #${record.staff_id}`}</strong><span>{state.shifts.find((shift) => shift.id === record.shift_id)?.name || 'Unassigned shift'} · {record.flags?.join(', ') || 'No flags'}</span></div><div className="manager-list-meta"><b>{record.status}</b><small>In {formatDateTime(record.clock_in)}</small></div></li>
+            <li key={record.id}><div className="attendance-live-identity">{record.in_selfie_url ? <AttendanceSelfie recordId={record.id} /> : null}<div><strong>{state.team.find((person) => person.id === record.staff_id)?.full_name || `Staff #${record.staff_id}`}</strong><span>{state.shifts.find((shift) => shift.id === record.shift_id)?.name || 'Unassigned shift'} · {record.flags?.join(', ') || 'No flags'}</span></div></div><div className="manager-list-meta"><b>{record.review_status === 'flagged' ? 'Pending review' : record.review_status}</b><small>In {formatDateTime(record.clock_in)}</small><small>Distance {record.in_distance_meters == null ? '—' : `${Math.round(record.in_distance_meters)} m`}</small><small>{record.out_selfie_url ? 'Clocked out' : 'Clock out pending'}</small></div></li>
           ))}</ol> : <SectionEmpty title="Nobody clocked in" description="There are no open clock-in records for this outlet today." />}
         </section>
         <section className="manager-panel">
@@ -128,6 +157,8 @@ export default function AttendanceBoardPage() {
       ) : null}
       <section className="manager-panel">
         <div className="manager-section-heading"><div><h2>Outlet clock-in geofence</h2><p>Set the permitted location before staff can clock in. Use your outlet's verified coordinates.</p></div></div>
+        {fence.source === 'outlet' ? <p className="manager-note">Using the outlet's stored coordinates with a 100-meter radius. Save to set an explicit geofence.</p> : null}
+        {fence.source === 'unconfigured' ? <p className="manager-note">Add verified outlet coordinates in outlet settings before staff can clock in.</p> : null}
         {fenceError ? <div className="manager-inline-state" role="alert">{fenceError}</div> : null}
         <form className="manager-form-grid" onSubmit={saveFence}>
           <label className="manager-form-field"><span>Latitude</span><input type="number" step="any" min="-90" max="90" required value={fence.latitude} onChange={(event) => setFence({ ...fence, latitude: event.target.value })} /></label>

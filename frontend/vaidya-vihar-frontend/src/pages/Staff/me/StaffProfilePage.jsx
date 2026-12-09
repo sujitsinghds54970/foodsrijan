@@ -14,6 +14,8 @@ import {
 } from '../../../components/SuperCEO/icons';
 import { apiErrorMessage } from '../../../services/companyManagementApi';
 import { staffApi, staffRoleLabel } from '../../../services/staffApi';
+import CredentialManagement from '../../../components/security/CredentialManagement';
+import WebAuthnEnrollment from '../../../components/security/WebAuthnEnrollment';
 import { resolveAssetUrl } from '../../../services/superCeoProfileApi';
 import {
   FieldGrid,
@@ -81,6 +83,7 @@ export default function StaffProfilePage() {
   const [profile, setProfile] = useState(() => workspace.me);
   const [draft, setDraft] = useState(() => buildDraft(workspace.me, workspace));
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [summary, setSummary] = useState({ loading: true, dashboard: null, activity: [] });
   const [activityState, setActivityState] = useState({ loading: false, items: [], error: '' });
@@ -202,6 +205,7 @@ export default function StaffProfilePage() {
       setProfile(merged);
       setDraft(buildDraft(merged, workspace));
       syncWorkspaceMe(workspace, merged);
+      setEditing(false);
       toast.success('Staff profile updated.');
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Unable to save your profile.'));
@@ -248,31 +252,32 @@ export default function StaffProfilePage() {
                 <h2>Personal record</h2>
                 <p>Update the contact information you can self-manage in the staff workspace.</p>
               </div>
+              {!editing ? <button type="button" className="manager-inline-action" onClick={() => setEditing(true)}>Edit details</button> : null}
             </div>
             <div className="manager-form-grid">
               <label className="manager-form-field" htmlFor="staff-first-name">
                 <span>First name</span>
-                <input id="staff-first-name" value={draft.first_name} onChange={(event) => setDraft((current) => ({ ...current, first_name: event.target.value }))} />
+                <input id="staff-first-name" value={draft.first_name} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, first_name: event.target.value }))} />
               </label>
               <label className="manager-form-field" htmlFor="staff-last-name">
                 <span>Last name</span>
-                <input id="staff-last-name" value={draft.last_name} onChange={(event) => setDraft((current) => ({ ...current, last_name: event.target.value }))} />
+                <input id="staff-last-name" value={draft.last_name} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, last_name: event.target.value }))} />
               </label>
               <label className="manager-form-field" htmlFor="staff-phone">
                 <span>Phone</span>
-                <input id="staff-phone" type="tel" value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} />
+                <input id="staff-phone" type="tel" value={draft.phone} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} />
               </label>
               <label className="manager-form-field" htmlFor="staff-email">
                 <span>Email</span>
-                <input id="staff-email" type="email" value={draft.email} onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value }))} />
+                <input id="staff-email" type="email" value={draft.email} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value }))} />
               </label>
               <label className="manager-form-field is-wide" htmlFor="staff-address">
                 <span>Current address</span>
-                <textarea id="staff-address" rows={4} value={draft.current_address} onChange={(event) => setDraft((current) => ({ ...current, current_address: event.target.value }))} />
+                <textarea id="staff-address" rows={4} value={draft.current_address} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, current_address: event.target.value }))} />
               </label>
               <label className="manager-form-field is-wide" htmlFor="staff-permanent-address">
                 <span>Permanent address</span>
-                <textarea id="staff-permanent-address" rows={4} value={draft.permanent_address} onChange={(event) => setDraft((current) => ({ ...current, permanent_address: event.target.value }))} />
+                <textarea id="staff-permanent-address" rows={4} value={draft.permanent_address} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, permanent_address: event.target.value }))} />
               </label>
             </div>
           </section>
@@ -287,15 +292,15 @@ export default function StaffProfilePage() {
             <div className="manager-form-grid">
               <label className="manager-form-field" htmlFor="staff-emergency-name">
                 <span>Name</span>
-                <input id="staff-emergency-name" value={draft.emergency_contact_name} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_name: event.target.value }))} />
+                <input id="staff-emergency-name" value={draft.emergency_contact_name} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_name: event.target.value }))} />
               </label>
               <label className="manager-form-field" htmlFor="staff-emergency-phone">
                 <span>Phone</span>
-                <input id="staff-emergency-phone" type="tel" value={draft.emergency_contact_phone} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_phone: event.target.value }))} />
+                <input id="staff-emergency-phone" type="tel" value={draft.emergency_contact_phone} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_phone: event.target.value }))} />
               </label>
               <label className="manager-form-field is-wide" htmlFor="staff-emergency-relation">
                 <span>Relation</span>
-                <input id="staff-emergency-relation" value={draft.emergency_contact_relation} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_relation: event.target.value }))} />
+                <input id="staff-emergency-relation" value={draft.emergency_contact_relation} disabled={!editing} onChange={(event) => setDraft((current) => ({ ...current, emergency_contact_relation: event.target.value }))} />
               </label>
             </div>
           </section>
@@ -303,7 +308,12 @@ export default function StaffProfilePage() {
       </section>
       <footer className="exec-profile-panel-footer">
         <span>{dirty ? 'Save your changes to keep your staff profile in sync.' : 'Your profile details are up to date.'}</span>
-        <button type="submit" className="exec-button exec-button-primary" disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save changes'}</button>
+        {editing ? (
+          <div className="staff-card-actions">
+            <button type="button" className="exec-button exec-button-secondary" onClick={() => { setDraft(buildDraft(profile, workspace)); setEditing(false); }}>Cancel</button>
+            <button type="submit" className="exec-button exec-button-primary" disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        ) : null}
       </footer>
     </form>
   ) : activeTabId === 'qualifications' ? (
@@ -438,6 +448,8 @@ export default function StaffProfilePage() {
           <Link className="exec-button exec-button-secondary" to="/staff/security">Open security settings</Link>
         </section>
       </div>
+      <CredentialManagement />
+      <WebAuthnEnrollment />
     </section>
   ) : activeTabId === 'preferences' ? (
     <section id="staff-profile-tabpanel" role="tabpanel" aria-labelledby={`staff-profile-tab-${activeTabId}`} tabIndex={0} className="exec-profile-panel exec-profile-panel-content">
@@ -514,7 +526,7 @@ export default function StaffProfilePage() {
               ref={inputRef}
               className="exec-visually-hidden"
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept="image/png,image/jpeg,image/webp"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) void uploadProfilePhoto(file);

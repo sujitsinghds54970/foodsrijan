@@ -139,7 +139,11 @@ export default function StaffDashboard() {
 
   const dropzone = useDropzone({
     onDrop,
-    accept: { 'image/*': [] },
+    accept: {
+      'image/png': ['.png'],
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/webp': ['.webp'],
+    },
     maxFiles: 1,
   })
 

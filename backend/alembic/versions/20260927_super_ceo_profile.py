@@ -51,7 +51,7 @@ PARENT_COMPANY_COLUMNS = (
     sa.Column("whatsapp_business_number", sa.String(length=32), nullable=True),
     sa.Column("last_funding_round_date", sa.Date(), nullable=True),
     sa.Column("total_funding_raised", sa.DECIMAL(precision=18, scale=2), nullable=True),
-    sa.Column("is_parent", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_parent", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("profile_draft", sa.JSON(), nullable=True),
     sa.Column("published_at", sa.DateTime(), nullable=True),
     sa.Column(

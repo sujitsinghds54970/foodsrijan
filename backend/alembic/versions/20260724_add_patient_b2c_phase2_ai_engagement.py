@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = "20260724_add_patient_b2c_phase2_ai_engagement"
-down_revision = "20260724_add_doctor_audit_logs_phase4"
+down_revision = "20260724_patient_profiles"
 branch_labels = None
 depends_on = None
 

@@ -31,7 +31,7 @@ STAFF_ROLES = {
     "shift_supervisor",
     "other",
 }
-EMPLOYMENT_TYPES = {"full_time", "part_time", "contract", "intern", "probation"}
+EMPLOYMENT_TYPES = {"full_time", "part_time", "contract", "intern", "probation", "trainee"}
 SALARY_TYPES = {"monthly", "daily", "hourly"}
 PII_FIELDS = {
     "aadhaar_number",

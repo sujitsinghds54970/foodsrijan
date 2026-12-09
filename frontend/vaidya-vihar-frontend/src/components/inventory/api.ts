@@ -9,7 +9,7 @@ import {
   Supplier,
 } from './types'
 
-const API_BASE = 'http://127.0.0.1:8000'
+const API_BASE = window.location.origin
 
 export async function listInventoryByDepartment(department: Department, branchId?: number): Promise<InventoryItem[]> {
   const response = await axios.get(`${API_BASE}/api/inventory`, {

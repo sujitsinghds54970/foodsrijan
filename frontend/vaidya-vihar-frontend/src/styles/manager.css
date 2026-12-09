@@ -226,7 +226,9 @@
 .manager-form-field { display: grid; gap: 8px; }
 .manager-form-field.is-wide { grid-column: 1 / -1; }
 .manager-form-field > span { color: var(--exec-text-muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.manager-form-field > input {
+.manager-form-field > input,
+.manager-form-field > select,
+.manager-form-field > textarea {
   width: 100%;
   min-height: 46px;
   padding: 12px 14px;
@@ -236,6 +238,10 @@
   background: rgba(255, 255, 255, .035);
   font: 500 14px var(--font-body);
 }
+.manager-form-field > textarea { min-height: 100px; resize: vertical; }
+.manager-form-field > select option { color: #141622; }
+.manager-checkbox-field > span { display: flex; align-items: center; gap: 9px; }
+.manager-form-field input[type="checkbox"] { accent-color: var(--exec-emerald); }
 .manager-form-field > input:disabled { cursor: not-allowed; color: var(--exec-text-muted); opacity: .75; }
 .manager-form-field > input::placeholder { color: var(--exec-text-muted); }
 .manager-profile-photo-panel { display: flex; align-items: center; gap: 18px; }
@@ -258,6 +264,12 @@
 .manager-status-active { color: var(--exec-emerald); background: rgba(86, 197, 138, .12); }
 .manager-status-planned { color: var(--exec-gold-light); background: rgba(214, 168, 79, .12); }
 .manager-status-delegated { color: var(--exec-violet); background: rgba(140, 120, 245, .14); }
+
+.workforce-progress-track { height: 9px; overflow: hidden; margin: 14px 0 20px; border-radius: 999px; background: rgba(255, 255, 255, .08); }
+.workforce-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--exec-emerald), var(--exec-gold-light)); transition: width .2s ease; }
+.workforce-goal-card { display: grid; gap: 12px; padding: 20px 0; border-top: 1px solid var(--exec-border-soft); }
+.workforce-goal-card > p { margin: 0; color: var(--exec-text-secondary); font-size: 13px; }
+.workforce-goal-card h3 { margin: 0; color: var(--exec-text-hero); font: 500 20px var(--font-display); }
 
 .manager-placeholder {
   position: relative;

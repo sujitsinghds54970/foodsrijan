@@ -40,6 +40,7 @@ from app.models.doctor_portal import Order
 from app.models.hr import StaffAttendanceLog, StaffTask
 from app.models.inventory import InventoryItemV2, Supplier
 from app.models.patient_portal import CustomerFeedback, CustomerPortalUser
+from app.models.webauthn import WebAuthnChallenge, WebAuthnCredential
 from app.services.rate_limit import RATE_LIMITS
 from app.services.token_revocation import reset_state as reset_token_revocations
 from app.utils.auth_system import auth_guard
@@ -118,6 +119,8 @@ def ctx(monkeypatch):
             StaffTask.__table__,
             OrderQueue.__table__,
             RoleAssignment.__table__,
+            WebAuthnChallenge.__table__,
+            WebAuthnCredential.__table__,
         ],
     )
     db = Session(engine, expire_on_commit=False)
@@ -189,6 +192,126 @@ def test_ceo_can_create_outlet(ctx):
     assert data["outlet"]["name"] == "Downtown Diner"
     assert data["outlet"]["code"] == "DTD001"
     assert data["outlet"]["company_id"] == ctx["company_a"].id
+
+
+def test_ceo_brand_list_and_outlet_creation_are_company_scoped(ctx):
+    own_brand = Brand(
+        company_id=ctx["company_a"].id,
+        name="The Bowl",
+        slug="the-bowl",
+        is_active=True,
+    )
+    foreign_brand = Brand(
+        company_id=ctx["company_b"].id,
+        name="Other Brand",
+        slug="other-brand",
+        is_active=True,
+    )
+    ctx["db"].add_all([own_brand, foreign_brand])
+    ctx["db"].commit()
+
+    headers = _auth(ctx["ceo_a"])
+    brand_list = ctx["client"].get("/api/company-ceo/brands", headers=headers)
+    assert brand_list.status_code == 200, brand_list.text
+    assert [brand["id"] for brand in brand_list.json()["data"]["brands"]] == [own_brand.id]
+
+    created = _create_outlet(
+        ctx["client"],
+        ctx["ceo_a"],
+        name="The Bowl Outlet",
+        code="BOWL01",
+        brand_id=own_brand.id,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["outlet"]["brand_id"] == own_brand.id
+    outlet_id = created.json()["data"]["outlet"]["id"]
+    manager = _create_manager(
+        ctx["client"],
+        ctx["ceo_a"],
+        outlet_id,
+        email="bowl.manager@example.com",
+    )
+    assert manager.status_code == 201, manager.text
+    assert manager.json()["data"]["manager"]["outlet_id"] == outlet_id
+
+    rejected = _create_outlet(
+        ctx["client"],
+        ctx["ceo_a"],
+        name="Foreign Brand Outlet",
+        code="FRGN01",
+        brand_id=foreign_brand.id,
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "Brand does not belong to your company"
+
+
+def test_company_settings_are_scoped_to_the_authenticated_ceo(ctx):
+    response = ctx["client"].put(
+        "/api/company-ceo/settings",
+        headers=_auth(ctx["ceo_a"]),
+        json={
+            "name": "Srijan Foods A Updated",
+            "tagline": "Fresh food, thoughtfully made",
+            "website_url": "https://example.com",
+            "instagram_url": "https://instagram.com/example",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["company"]["name"] == "Srijan Foods A Updated"
+    assert ctx["company_a"].name == "Srijan Foods A Updated"
+    assert ctx["company_b"].name == "Srijan Foods B"
+
+    read = ctx["client"].get("/api/company-ceo/settings", headers=_auth(ctx["ceo_a"]))
+    assert read.status_code == 200
+    assert read.json()["company"]["instagram_url"] == "https://instagram.com/example"
+
+
+def test_company_settings_reject_foreign_asset_and_invalid_url(ctx):
+    headers = _auth(ctx["ceo_a"])
+    foreign_asset = ctx["client"].put(
+        "/api/company-ceo/settings",
+        headers=headers,
+        json={"logo_url": f"/uploads/company-logos/{ctx['company_b'].id}/logo.png"},
+    )
+    assert foreign_asset.status_code == 422
+    invalid_url = ctx["client"].put(
+        "/api/company-ceo/settings",
+        headers=headers,
+        json={"website_url": "javascript:alert(1)"},
+    )
+    assert invalid_url.status_code == 422
+
+
+def test_password_login_requires_biometric_second_factor_when_registered(ctx):
+    credential = WebAuthnCredential(
+        user_id=ctx["ceo_a"].id,
+        credential_id="Y3JlZGVudGlhbC1pZA",
+        public_key="cHVibGljLWtleQ",
+        sign_count=0,
+        transports=[],
+        is_active=True,
+    )
+    ctx["db"].add(credential)
+    ctx["db"].commit()
+
+    response = ctx["client"].post(
+        "/api/auth/login",
+        json={"username": ctx["ceo_a"].username, "password": "CeoAlphaPass9!"},
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["requires_biometric"] is True
+    assert result["token_type"] == "biometric_challenge"
+    assert "temporary_token" in result
+    assert "access_token" not in result
+
+    options = ctx["client"].post(
+        "/api/auth/webauthn/login/begin",
+        headers={"Origin": "https://foodsrijan.com"},
+        json={"temporary_token": result["temporary_token"]},
+    )
+    assert options.status_code == 200, options.text
+    assert options.json()["publicKey"]["rpId"] == "foodsrijan.com"
 
 
 def test_outlet_create_rejects_missing_required_fields(ctx):

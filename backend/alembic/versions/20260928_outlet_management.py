@@ -34,9 +34,9 @@ BRANCH_OUTLET_COLUMNS = (
     sa.Column("operating_days", sa.JSON(), nullable=True),
     sa.Column("seating_capacity", sa.Integer(), nullable=True),
     sa.Column("kitchen_capacity", sa.Integer(), nullable=True),
-    sa.Column("is_delivery_enabled", sa.Boolean(), nullable=False, server_default=sa.text("0")),
-    sa.Column("is_dine_in_enabled", sa.Boolean(), nullable=False, server_default=sa.text("0")),
-    sa.Column("is_takeaway_enabled", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_delivery_enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
+    sa.Column("is_dine_in_enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
+    sa.Column("is_takeaway_enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("delivery_radius_km", sa.Float(), nullable=True),
     sa.Column("fssai_license", sa.String(length=14), nullable=True),
     sa.Column("gstin", sa.String(length=15), nullable=True),
@@ -69,12 +69,12 @@ BRANCH_OUTLET_COLUMNS = (
         nullable=True,
     ),
     sa.Column("deleted_at", sa.DateTime(), nullable=True),
-    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("metadata", sa.JSON(), nullable=True),
 )
 
 USER_MANAGER_COLUMNS = (
-    sa.Column("is_outlet_manager", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_outlet_manager", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column(
         "outlet_id",
         sa.Integer(),
@@ -147,7 +147,7 @@ def upgrade() -> None:
             sa.Column("id", sa.Integer(), primary_key=True),
             sa.Column("subject_hash", sa.String(length=64), nullable=False),
             sa.Column("ip_address", sa.String(length=64), nullable=True),
-            sa.Column("was_successful", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+            sa.Column("was_successful", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("occurred_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         )
         op.create_index("ix_login_attempts_occurred_at", "login_attempts", ["occurred_at"], unique=False)

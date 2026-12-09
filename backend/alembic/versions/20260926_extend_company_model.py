@@ -61,16 +61,16 @@ COMPANY_COLUMNS = (
     sa.Column("onboarding_status", sa.String(length=20), nullable=False, server_default="pending"),
     sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id", name="fk_companies_created_by_users"), nullable=True),
     sa.Column("deleted_at", sa.DateTime(), nullable=True),
-    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("metadata", sa.JSON(), nullable=True),
 )
 
 USER_COLUMNS = (
-    sa.Column("is_company_ceo", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("is_company_ceo", sa.Boolean(), nullable=False, server_default=sa.false()),
     sa.Column("ceo_assigned_at", sa.DateTime(), nullable=True),
     sa.Column("ceo_assigned_by", sa.Integer(), sa.ForeignKey("users.id", name="fk_users_ceo_assigned_by_users"), nullable=True),
     sa.Column("password_changed_at", sa.DateTime(), nullable=True),
-    sa.Column("force_password_change", sa.Boolean(), nullable=False, server_default=sa.text("0")),
+    sa.Column("force_password_change", sa.Boolean(), nullable=False, server_default=sa.false()),
 )
 
 

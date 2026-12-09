@@ -4,12 +4,14 @@ Serves uploaded files (PDFs, images, etc.) from the uploads directory
 """
 from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 import os
 from pathlib import Path
 from typing import Optional
 
+from starlette.staticfiles import StaticFiles
+from starlette.types import Scope
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -20,6 +22,14 @@ from app.models.doctor_portal import StaffAuditLog
 from app.utils.auth_system import auth_guard, is_super_ceo_user
 
 router = APIRouter()
+
+
+class SafeUploadStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        if path.lower().endswith(".svg"):
+            return Response(status_code=status.HTTP_404_NOT_FOUND)
+        return await super().get_response(path, scope)
+
 
 ALLOWED_FILE_ROLES = {"super_ceo", "super_admin", "branch_admin", "branch_director", "staff", "patient"}
 
@@ -163,15 +173,21 @@ async def serve_file(
         print(f"❌ [FILE_SERVING] Invalid filename attempted: {filename}")
         raise HTTPException(status_code=400, detail="Invalid filename")
 
+    if filename.lower().endswith(".svg"):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="SVG files are not served")
+
     # For selected image files (staff photos, attendance images, CEO branding assets),
     # allow without authentication so browser <img> tags can render without auth headers.
     # This avoids ORB (Opaque Response Blocking) issues with query parameter tokens
-    is_image = filename.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.ico'))
+    is_image = filename.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico'))
     is_staff_or_attendance_image = 'staff/' in filename or 'attendance/' in filename
     is_ceo_branding_image = 'ceo/branding/' in filename
+    is_parent_company_branding_image = filename.startswith(("company-logos/", "company-banners/"))
 
     # If it's a non-image file (PDFs, orders) or a sensitive image, require authentication
-    if not is_image or (is_image and not (is_staff_or_attendance_image or is_ceo_branding_image)):
+    if not is_image or (is_image and not (
+        is_staff_or_attendance_image or is_ceo_branding_image or is_parent_company_branding_image
+    )):
         current_user = _resolve_current_user(db, authorization, access_token)
         _enforce_doctor_report_access(filename, current_user, db)
     

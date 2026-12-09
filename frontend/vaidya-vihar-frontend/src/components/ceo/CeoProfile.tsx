@@ -8,7 +8,7 @@ export default function CeoProfile() {
   const API_BASE =
     (process as any).env.REACT_APP_API_BASE_URL ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-      ? 'http://127.0.0.1:8000'
+      ? window.location.origin
       : window.location.origin)
 
   const [fullName, setFullName] = useState(
@@ -126,7 +126,7 @@ export default function CeoProfile() {
 
         <label className="mt-4 inline-flex cursor-pointer items-center rounded-md bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200">
           Upload Photo
-          <input type="file" accept="image/*" className="hidden" onChange={onFileSelect} />
+          <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onFileSelect} />
         </label>
       </div>
 

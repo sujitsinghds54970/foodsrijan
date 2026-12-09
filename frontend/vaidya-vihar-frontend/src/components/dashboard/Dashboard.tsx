@@ -16,9 +16,6 @@ import Accounts from './Accounts'
 import HR from './HR'
 import PayrollDashboard from '../payroll/PayrollDashboard'
 import BranchDirectorSalaryDashboard from '../branch-director/BranchDirectorSalaryDashboard'
-import CustomerPortal from './PatientPortal'
-import StaffManagementCRMModule from '../doctors/DoctorManagementCRMModule'
-import StaffPortal from './DoctorPortal'
 import BranchManagement from './BranchManagement'
 import DailyOperations from './DailyOperations'
 import MyProfileTab from '../staff/MyProfileTab'
@@ -40,7 +37,7 @@ import CeoProfile from '../ceo/CeoProfile'
 import BranchDetailsDashboard from '../branch/BranchDetailsDashboard'
 import BranchNotificationCenter from '../branch/BranchNotificationCenter'
 
-type ActiveTab = 'overview' | 'ceo-overview' | 'ceo-profile' | 'ceo-people-culture' | 'ceo-finance-accounts' | 'ceo-doctor-network' | 'ceo-patient-insights' | 'ceo-inventory-supply' | 'ceo-compliance-legal' | 'ceo-system-settings' | 'customers' | 'daily-operations' | 'staff' | 'payroll' | 'branch-notifications' | 'staff-profile' | 'staff-salary' | 'staff-attendance' | 'staff-tasks' | 'staff-notifications' | 'staff-performance' | 'inventory' | 'analytics' | 'orders' | 'lis' | 'payments' | 'accounting' | 'accounts' | 'hr' | 'doctor-portal' | 'patient-portal' | 'branch-management' | 'ceo' | 'branch-details'
+type ActiveTab = 'overview' | 'ceo-overview' | 'ceo-profile' | 'ceo-people-culture' | 'ceo-finance-accounts' | 'ceo-doctor-network' | 'ceo-patient-insights' | 'ceo-inventory-supply' | 'ceo-compliance-legal' | 'ceo-system-settings' | 'customers' | 'daily-operations' | 'staff' | 'payroll' | 'branch-notifications' | 'staff-profile' | 'staff-salary' | 'staff-attendance' | 'staff-tasks' | 'staff-notifications' | 'staff-performance' | 'inventory' | 'analytics' | 'orders' | 'lis' | 'payments' | 'accounting' | 'accounts' | 'hr' | 'branch-management' | 'ceo' | 'branch-details'
 
 const tabPathMap: Record<ActiveTab, string> = {
   overview: '/branch/dashboard',
@@ -72,8 +69,6 @@ const tabPathMap: Record<ActiveTab, string> = {
   accounting: '/branch/accounting',
   accounts: '/branch/accounts',
   hr: '/branch/hr',
-  'doctor-portal': '/branch/doctor-portal',
-  'patient-portal': '/branch/patient-portal',
   'branch-management': '/branch/management',
   ceo: '/ceo',
   'branch-details': '/branch-details',
@@ -110,8 +105,6 @@ function tabFromPath(pathname: string): ActiveTab {
   if (path === '/branch/accounting' || path.startsWith('/branch/accounting/')) return 'accounting'
   if (path === '/branch/accounts' || path.startsWith('/branch/accounts/')) return 'accounts'
   if (path === '/branch/hr' || path.startsWith('/branch/hr/')) return 'hr'
-  if (path === '/branch/doctor-portal' || path.startsWith('/branch/doctor-portal/')) return 'doctor-portal'
-  if (path === '/branch/patient-portal' || path.startsWith('/branch/patient-portal/')) return 'patient-portal'
   if (path === '/branch-details' || path.startsWith('/branch-details/')) return 'branch-details'
   if (path === '/ceo' || path.startsWith('/ceo/')) return 'ceo'
   if (path === '/branch/customers' || path.startsWith('/branch/customers/')) return 'customers'
@@ -179,9 +172,7 @@ export default function Dashboard() {
         normalizedLocationPath === '/branch/analytics' ||
         normalizedLocationPath === '/branch/lis' ||
         normalizedLocationPath === '/branch/payments' ||
-        normalizedLocationPath === '/branch/accounts' ||
-        normalizedLocationPath === '/branch/doctor-portal' ||
-        normalizedLocationPath === '/branch/patient-portal')
+        normalizedLocationPath === '/branch/accounts')
     ) {
       navigate('/branch/management', { replace: true })
       return
@@ -199,16 +190,6 @@ export default function Dashboard() {
         <div className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-lg">
           Loading...
         </div>
-      </div>
-    )
-  }
-
-  if (activeTab === 'patient-portal') {
-    return (
-      <div className="min-h-screen overflow-hidden" style={{
-        background: 'linear-gradient(135deg, #fafbff 0%, #f0f4ff 50%, #e8efff 100%)'
-      }}>
-        <CustomerPortal activeTab={activeTab} />
       </div>
     )
   }
@@ -293,8 +274,6 @@ export default function Dashboard() {
         return <Accounts />
       case 'hr':
         return <HR activeTab={activeTab} />
-      case 'doctor-portal':
-        return normalizedRole === 'doctor' ? <StaffPortal /> : <StaffManagementCRMModule />
       case 'branch-management':
         return <BranchManagement />
       case 'ceo':

@@ -27,11 +27,13 @@ from app.models import (
     User,
     UserCompany,
     UserRole,
+    WebAuthnCredential,
 )
 from app.models.authority import RoleAssignment
 from app.models.ceo import CeoAuditLog
 from app.models.hr import StaffAttendanceLog, StaffProfile, StaffRequest, StaffTask
 from app.models.payroll.models import PayrollRun, PayrollRunStatus, PayrollTransaction
+from app.models.workforce import Goal, GoalProgressUpdate, Task
 from app.services import file_storage
 from app.services.staff_rate_limit import reset_state as reset_staff_rate_limits
 from app.services.token_revocation import reset_state as reset_token_revocations
@@ -140,12 +142,16 @@ def ctx(monkeypatch, tmp_path):
             ProfileType.__table__,
             RoleAssignment.__table__,
             LoginAttempt.__table__,
+            WebAuthnCredential.__table__,
             CeoAuditLog.__table__,
             ActivityLog.__table__,
             StaffProfile.__table__,
             StaffAttendanceLog.__table__,
             StaffTask.__table__,
             StaffRequest.__table__,
+            Task.__table__,
+            Goal.__table__,
+            GoalProgressUpdate.__table__,
             PayrollRun.__table__,
             PayrollTransaction.__table__,
         ],
@@ -321,6 +327,15 @@ def ctx(monkeypatch, tmp_path):
                 priority="High",
                 deadline=now + timedelta(hours=3),
             ),
+            Task(
+                company_id=company_a.id,
+                outlet_id=outlet_a.id,
+                assigned_to=staff_a.id,
+                assigned_by=manager_a.id,
+                title="Prep shift",
+                status="pending",
+                priority="high",
+            ),
             StaffRequest(
                 staff_id=staff_a.id,
                 company_id=company_a.id,
@@ -462,7 +477,7 @@ def test_non_staff_forbidden_on_staff_routes(ctx, path):
 
 
 def test_manager_create_staff_returns_one_time_credentials_and_hashes_password(ctx):
-    response = _create_staff(ctx["client"], ctx["manager_a"])
+    response = _create_staff(ctx["client"], ctx["manager_a"], password="")
     assert response.status_code == 201, response.text
     data = response.json()["data"]
     created = ctx["db"].query(User).filter(User.employee_code == "rs-001").one()
@@ -470,10 +485,94 @@ def test_manager_create_staff_returns_one_time_credentials_and_hashes_password(c
     assert created.company_id == ctx["company_a"].id
     assert created.is_staff is True
     assert data["credentials"]["password"]
+    assert len(data["credentials"]["password"]) >= 12
     assert data["credentials"]["employee_code"] == "rs-001"
     assert created.hashed_password.startswith("$2")
     assert "$2b$12$" in created.hashed_password or "$2a$12$" in created.hashed_password
     assert data["staff"]["bank_account_number"].endswith("9012")
+    login = ctx["client"].post(
+        "/api/auth/login",
+        json={"username": data["credentials"]["username"], "password": data["credentials"]["password"]},
+    )
+    assert login.status_code == 200, login.text
+
+
+def test_manager_create_staff_accepts_only_required_fields(ctx):
+    response = ctx["client"].post(
+        "/api/manager/staff",
+        json={
+            "first_name": "Asha",
+            "last_name": "Mehta",
+            "phone": "9876501110",
+            "staff_role": "waiter",
+            "employee_code": "MIN-101",
+            "email": None,
+            "joining_date": None,
+            "shift_preference": None,
+            "weekly_off_day": None,
+            "username": None,
+            "password": None,
+        },
+        headers=_auth(ctx["manager_a"]),
+    )
+    assert response.status_code == 201, response.text
+    data = response.json()["data"]
+    assert data["staff"]["first_name"] == "Asha"
+    assert data["credentials"]["password"]
+    login = ctx["client"].post(
+        "/api/auth/login",
+        json={
+            "username": data["credentials"]["username"],
+            "password": data["credentials"]["password"],
+        },
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["email"] is None
+
+
+def test_manager_create_trainee_staff_credentials_can_log_in(ctx):
+    response = _create_staff(
+        ctx["client"],
+        ctx["manager_a"],
+        employee_code="TR-101",
+        phone="9876501101",
+        email="trainee@example.com",
+        employment_type="trainee",
+        username="sahil_staff_101",
+        password="SahilStaffPass9!",
+    )
+    assert response.status_code == 201, response.text
+    created = ctx["db"].query(User).filter(User.username == "sahil_staff_101").one()
+    assert created.employment_type == "trainee"
+
+    login = ctx["client"].post(
+        "/api/auth/login",
+        json={"username": "sahil_staff_101", "password": "SahilStaffPass9!"},
+    )
+    assert login.status_code == 200, login.text
+
+
+def test_manager_create_rejects_noncanonical_username(ctx):
+    response = _create_staff(
+        ctx["client"],
+        ctx["manager_a"],
+        employee_code="UN-101",
+        phone="9876501102",
+        email="username@example.com",
+        username="9845829389+sahil",
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "username"]
+
+
+def test_manager_update_requires_a_field_but_create_does_not(ctx):
+    response = ctx["client"].put(
+        f"/api/manager/staff/{ctx['staff_a'].id}",
+        json={},
+        headers=_auth(ctx["manager_a"]),
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "At least one staff field must be provided for update"
 
 
 def test_manager_create_ignores_spoofed_company_and_outlet_ids(ctx):
@@ -637,6 +736,53 @@ def test_staff_self_me_is_unmasked(ctx):
     assert staff["aadhaar_number"] == "111122223333"
     assert staff["pan_number"] == "AAAAA1111A"
     assert staff["bank_account_number"] == "123456789012"
+
+
+def test_staff_profile_updates_sync_manager_and_company_directories(ctx):
+    upload = ctx["client"].post(
+        "/api/staff/me/photo",
+        files={"file": ("self.png", _image_bytes(), "image/png")},
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert upload.status_code == 200, upload.text
+    photo_url = upload.json()["data"]["asset"]["url"]
+
+    updated = ctx["client"].put(
+        "/api/staff/me",
+        json={
+            "phone": "9876501111",
+            "current_address": "Updated address",
+            "emergency_contact_name": "Updated contact",
+            "emergency_contact_phone": "9876502222",
+            "profile_photo_url": photo_url,
+        },
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert updated.status_code == 200, updated.text
+    ctx["db"].refresh(ctx["profile_a"])
+    assert ctx["profile_a"].photo_path == photo_url
+    assert ctx["profile_a"].address == "Updated address"
+    assert ctx["profile_a"].emergency_contact == "9876502222"
+
+    manager_list = ctx["client"].get("/api/manager/staff", headers=_auth(ctx["manager_a"]))
+    manager_staff = manager_list.json()["data"]["items"][0]
+    assert manager_staff["phone"] == "9876501111"
+    assert manager_staff["photo_url"] == photo_url
+
+    company_directory = ctx["client"].get("/api/company-ceo/staff", headers=_auth(ctx["ceo_a"]))
+    assert company_directory.status_code == 200, company_directory.text
+    directory_staff = next(
+        item for item in company_directory.json()["data"]["items"]
+        if item["id"] == ctx["staff_a"].id
+    )
+    assert directory_staff["phone"] == "9876501111"
+    assert directory_staff["photo_url"] == photo_url
+
+    other_company = ctx["client"].get(
+        f"/api/company-ceo/staff?outlet_id={ctx['outlet_c'].id}",
+        headers=_auth(ctx["ceo_a"]),
+    )
+    assert other_company.status_code == 404
 
 
 def test_staff_cannot_self_promote_or_change_scope(ctx):
@@ -894,3 +1040,121 @@ def test_manager_can_read_staff_audit_feed(ctx):
     response = ctx["client"].get(f"/api/manager/staff/{created.id}/audit", headers=_auth(ctx["manager_a"]))
     assert response.status_code == 200
     assert response.json()["data"]["items"]
+
+
+def test_workforce_tasks_enforce_outlet_scope_and_required_proof(ctx):
+    created = ctx["client"].post(
+        "/api/manager/tasks",
+        json={
+            "assigned_to": ctx["staff_a"].id,
+            "title": "Clean the fryer",
+            "priority": "high",
+            "proof_required": True,
+        },
+        headers=_auth(ctx["manager_a"]),
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["task"]["id"]
+
+    wrong_outlet_assignment = ctx["client"].post(
+        "/api/manager/tasks",
+        json={"assigned_to": ctx["staff_b"].id, "title": "Wrong outlet task"},
+        headers=_auth(ctx["manager_a"]),
+    )
+    assert wrong_outlet_assignment.status_code == 404
+
+    assert ctx["client"].get("/api/manager/tasks", headers=_auth(ctx["manager_b"])).json()["tasks"] == []
+    staff_tasks = ctx["client"].get("/api/staff/me/tasks", headers=_auth(ctx["staff_a"]))
+    assert staff_tasks.status_code == 200
+    assert task_id in {task["id"] for task in staff_tasks.json()["data"]["items"]}
+
+    missing_proof = ctx["client"].put(
+        f"/api/staff/me/tasks/{task_id}/status",
+        data={"status": "completed"},
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert missing_proof.status_code == 422
+
+    blocked_without_reason = ctx["client"].put(
+        f"/api/staff/me/tasks/{task_id}/status",
+        data={"status": "blocked"},
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert blocked_without_reason.status_code == 422
+    blocked = ctx["client"].put(
+        f"/api/staff/me/tasks/{task_id}/status",
+        data={"status": "blocked", "blocked_reason": "Waiting for cleaning supplies."},
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert blocked.status_code == 200
+    assert blocked.json()["data"]["task"]["blocked_reason"] == "Waiting for cleaning supplies."
+
+    complete = ctx["client"].put(
+        f"/api/staff/me/tasks/{task_id}/status",
+        data={"status": "completed"},
+        files={"proof_photo": ("proof.png", PNG_BYTES, "image/png")},
+        headers=_auth(ctx["staff_a"]),
+    )
+    assert complete.status_code == 200, complete.text
+    assert complete.json()["data"]["task"]["proof_photo_url"].startswith(f"/uploads/task-proofs/{task_id}/")
+    proof = ctx["client"].get(f"/api/manager/tasks/{task_id}/proof", headers=_auth(ctx["manager_a"]))
+    assert proof.status_code == 200
+    assert proof.content == PNG_BYTES
+    cross_outlet_proof = ctx["client"].get(f"/api/manager/tasks/{task_id}/proof", headers=_auth(ctx["manager_b"]))
+    assert cross_outlet_proof.status_code == 404
+
+    foreign_staff = ctx["client"].get("/api/staff/me/tasks", headers=_auth(ctx["staff_b"]))
+    assert foreign_staff.status_code == 200
+    assert foreign_staff.json()["data"]["items"] == []
+
+
+def test_company_goals_are_company_and_manager_scoped(ctx):
+    created = ctx["client"].post(
+        "/api/company-ceo/goals",
+        json={
+            "assigned_to": ctx["manager_a"].id,
+            "title": "Improve daily sales",
+            "metric_type": "sales",
+            "target_value": 10,
+            "deadline": (date.today() + timedelta(days=14)).isoformat(),
+        },
+        headers=_auth(ctx["ceo_a"]),
+    )
+    assert created.status_code == 201, created.text
+    goal_id = created.json()["goal"]["id"]
+
+    cross_company_assignment = ctx["client"].post(
+        "/api/company-ceo/goals",
+        json={
+            "assigned_to": ctx["manager_c"].id,
+            "title": "Cross-company target",
+            "metric_type": "sales",
+            "target_value": 10,
+            "deadline": (date.today() + timedelta(days=14)).isoformat(),
+        },
+        headers=_auth(ctx["ceo_a"]),
+    )
+    assert cross_company_assignment.status_code == 404
+
+    update = ctx["client"].put(
+        f"/api/manager/me/goals/{goal_id}/progress",
+        data={"current_value": "4", "note": "Sales increased this week."},
+        headers=_auth(ctx["manager_a"]),
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()["goal"]["current_value"] == 4
+    assert len(update.json()["goal"]["updates"]) == 1
+
+    other_manager_goals = ctx["client"].get("/api/manager/me/goals", headers=_auth(ctx["manager_b"]))
+    assert other_manager_goals.status_code == 200
+    assert other_manager_goals.json()["goals"] == []
+    forbidden_update = ctx["client"].put(
+        f"/api/manager/me/goals/{goal_id}/progress",
+        data={"current_value": "8"},
+        headers=_auth(ctx["manager_b"]),
+    )
+    assert forbidden_update.status_code == 404
+
+    company_goals = ctx["client"].get("/api/company-ceo/goals", headers=_auth(ctx["ceo_a"]))
+    assert company_goals.status_code == 200
+    assert [(goal["id"], goal["current_value"]) for goal in company_goals.json()["goals"]] == [(goal_id, 4)]

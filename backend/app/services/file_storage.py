@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import io
-import re
 import uuid
 from pathlib import Path
 
@@ -16,23 +15,16 @@ ALLOWED_CATEGORIES = {
     "company-logos",
     "company-banners",
     "staff-photos",
+    "attendance-selfies",
+    "task-proofs",
+    "goal-proofs",
 }
 ALLOWED_MIME_TYPES = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
     "image/webp": ".webp",
-    "image/svg+xml": ".svg",
 }
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-
-
-def _reject_unsafe_svg(content: bytes) -> None:
-    text = content.decode("utf-8", errors="ignore")
-    if re.search(r"<\s*script\b|\bonload\s*=", text, flags=re.IGNORECASE):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="SVG contains unsafe executable content",
-        )
 
 
 def _save_raster_variants(content: bytes, target: Path, extension: str) -> None:
@@ -75,20 +67,12 @@ async def save_upload(file: UploadFile, category: str, sub_id: int | str) -> dic
         raise HTTPException(status_code=422, detail="Uploaded file is empty")
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Image exceeds the 5 MB limit")
-    if mime == "image/svg+xml":
-        _reject_unsafe_svg(content)
-
     folder = UPLOAD_ROOT / category / str(sub_id)
     folder.mkdir(parents=True, exist_ok=True)
     stem = uuid.uuid4().hex
     target = folder / f"{stem}{extension}"
     target.write_bytes(content)
-
-    if mime == "image/svg+xml":
-        target.with_name(f"{stem}-web{extension}").write_bytes(content)
-        target.with_name(f"{stem}-thumb{extension}").write_bytes(content)
-    else:
-        _save_raster_variants(content, target, extension)
+    _save_raster_variants(content, target, extension)
 
     return {
         "url": f"/uploads/{category}/{sub_id}/{target.name}",

@@ -76,7 +76,7 @@ class StaffCreatePayload(BaseModel):
     previous_employer: str | None = Field(default=None, max_length=255)
     skills: list[Any] | None = None
     joining_date: date | None = None
-    employment_type: Literal["full_time", "part_time", "contract", "intern", "probation"] | None = None
+    employment_type: Literal["full_time", "part_time", "contract", "intern", "probation", "trainee"] | None = None
     probation_end_date: date | None = None
     salary_type: Literal["monthly", "daily", "hourly"] | None = None
     monthly_salary: float | None = Field(default=None, ge=0)
@@ -89,8 +89,8 @@ class StaffCreatePayload(BaseModel):
     tds_applicable: bool = False
     staff_role: str = Field(..., max_length=40)
     employee_code: str = Field(..., min_length=2, max_length=40)
-    password: str | None = Field(default=None, min_length=1, max_length=72)
-    username: str | None = Field(default=None, min_length=4, max_length=30)
+    password: str | None = Field(default=None, max_length=72)
+    username: str | None = Field(default=None, min_length=4, max_length=30, pattern=r"^[A-Za-z0-9_]+$")
     company_id: int | None = None
     outlet_id: int | None = None
     branch_id: int | None = None
@@ -130,7 +130,7 @@ class StaffUpdatePayload(BaseModel):
     previous_employer: str | None = Field(default=None, max_length=255)
     skills: list[Any] | None = None
     joining_date: date | None = None
-    employment_type: Literal["full_time", "part_time", "contract", "intern", "probation"] | None = None
+    employment_type: Literal["full_time", "part_time", "contract", "intern", "probation", "trainee"] | None = None
     probation_end_date: date | None = None
     salary_type: Literal["monthly", "daily", "hourly"] | None = None
     monthly_salary: float | None = Field(default=None, ge=0)
@@ -390,7 +390,7 @@ def update_staff_member(
     changes.pop("outlet_id", None)
     changes.pop("branch_id", None)
     if not changes:
-        raise HTTPException(status_code=422, detail="At least one staff field must be provided")
+        raise HTTPException(status_code=422, detail="At least one staff field must be provided for update")
     updated = update_staff(db, context.user, request, staff, changes)
     return _envelope({"staff": serialize_staff(updated, masked=True)}, context, sources=["users", "staff_profiles", "ceo_audit_logs"])
 
