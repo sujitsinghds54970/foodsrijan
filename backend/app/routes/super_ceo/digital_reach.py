@@ -89,7 +89,8 @@ def _validate_scope(db: Session, company: Company, data: Dict[str, Any]) -> None
 def _serialize(row: Any) -> Dict[str, Any]:
     result: Dict[str, Any] = {}
     for column in row.__table__.columns:
-        value = getattr(row, column.key)
+        attribute = row.__mapper__.get_property_by_column(column).key
+        value = getattr(row, attribute)
         if isinstance(value, (datetime, date)):
             value = value.isoformat()
         elif isinstance(value, Decimal):
