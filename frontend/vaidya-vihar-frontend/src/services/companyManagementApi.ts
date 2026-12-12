@@ -129,9 +129,11 @@ export interface DigitalReachData {
 }
 
 export interface DigitalReachRecord {
-  id?: number;
+  id?: number | string;
   [key: string]: unknown;
 }
+
+export type DigitalReachWorkflowSection = 'properties' | 'budget' | 'seo' | 'competitors' | 'strategy';
 
 interface MetricsData {
   metrics: {
@@ -222,12 +224,30 @@ export const companyManagementApi = {
     (await api.delete<ApiEnvelope<{ deleted: boolean }>>(`${companiesPath}/${companyId}/digital-reach/accounts/${accountId}`)).data,
   digitalReachSection: async (companyId: number, section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals') =>
     (await api.get<ApiEnvelope<Record<string, DigitalReachRecord[] & { total?: number }>>>(`${companiesPath}/${companyId}/digital-reach/${section}`)).data,
+  digitalReachWorkflowSection: async (companyId: number, section: DigitalReachWorkflowSection) =>
+    (await api.get<ApiEnvelope<Record<string, DigitalReachRecord[] & { total?: number }>>>(`${companiesPath}/${companyId}/digital-reach/workflows/${section}`)).data,
+  digitalReachWorkflowScopes: async (companyId: number) =>
+    (await api.get<ApiEnvelope<{
+      brands: Array<{ id: number; name: string }>;
+      branches: Array<{ id: number; name: string; brand_id: number | null }>;
+    }>>(`${companiesPath}/${companyId}/digital-reach/workflow-scopes`)).data,
   createDigitalReachSection: async (
     companyId: number,
     section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals',
     data: DigitalReachRecord,
   ) =>
     (await api.post<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/${section}`, { data })).data,
+  createDigitalReachWorkflowRecord: async (companyId: number, section: DigitalReachWorkflowSection, data: DigitalReachRecord) =>
+    (await api.post<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/workflows/${section}`, { data })).data,
+  updateDigitalReachWorkflowRecord: async (
+    companyId: number,
+    section: DigitalReachWorkflowSection,
+    recordId: string,
+    data: DigitalReachRecord,
+  ) =>
+    (await api.put<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/workflows/${section}/${encodeURIComponent(recordId)}`, { data })).data,
+  deleteDigitalReachWorkflowRecord: async (companyId: number, section: DigitalReachWorkflowSection, recordId: string) =>
+    (await api.delete<ApiEnvelope<{ deleted: boolean; record_id: string }>>(`${companiesPath}/${companyId}/digital-reach/workflows/${section}/${encodeURIComponent(recordId)}`)).data,
   publishDigitalWebsite: async (companyId: number, websiteId: number) =>
     (await api.post<ApiEnvelope<{ website: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/websites/${websiteId}/publish`, {})).data,
   decideDigitalApproval: async (companyId: number, approvalId: number, data: { status: 'approved' | 'rejected' | 'cancelled'; decision_reason?: string }) =>

@@ -1,9 +1,11 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, Type
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
+from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -21,6 +23,13 @@ from app.models import (
     DigitalWebsite,
     User,
 )
+from app.schemas.digital_reach import (
+    DigitalBudgetInput,
+    DigitalCompetitorInput,
+    DigitalPropertyInput,
+    DigitalSeoInput,
+    DigitalStrategyInput,
+)
 from app.services.company_service import company_envelope
 from app.services.audit_service import write_ceo_audit
 from app.utils.auth_system import require_super_admin
@@ -33,8 +42,28 @@ class RecordPayload(BaseModel):
     data: Dict[str, Any] = Field(default_factory=dict)
 
 
-def _company(db: Session, company_id: int) -> Company:
-    company = db.query(Company).filter(Company.id == company_id, Company.is_deleted.is_(False)).first()
+WORKFLOW_INPUTS = {
+    "properties": DigitalPropertyInput,
+    "budget": DigitalBudgetInput,
+    "seo": DigitalSeoInput,
+    "competitors": DigitalCompetitorInput,
+    "strategy": DigitalStrategyInput,
+}
+WORKFLOW_SINGULARS = {
+    "properties": "property",
+    "budget": "budget",
+    "seo": "seo_record",
+    "competitors": "competitor",
+    "strategy": "initiative",
+}
+MAX_WORKFLOW_RECORDS = 500
+
+
+def _company(db: Session, company_id: int, *, for_update: bool = False) -> Company:
+    query = db.query(Company).filter(Company.id == company_id, Company.is_deleted.is_(False))
+    if for_update:
+        query = query.with_for_update()
+    company = query.first()
     if not company:
         raise HTTPException(404, "Company not found")
     return company
@@ -43,6 +72,8 @@ def _company(db: Session, company_id: int) -> Company:
 def _validate_scope(db: Session, company: Company, data: Dict[str, Any]) -> None:
     brand_id = data.get("brand_id")
     branch_id = data.get("branch_id")
+    brand = None
+    branch = None
     if brand_id is not None:
         brand = db.query(Brand).filter(Brand.id == brand_id, Brand.company_id == company.id).first()
         if not brand:
@@ -51,6 +82,8 @@ def _validate_scope(db: Session, company: Company, data: Dict[str, Any]) -> None
         branch = db.query(Branch).filter(Branch.id == branch_id, Branch.company_id == company.id).first()
         if not branch:
             raise HTTPException(422, "Branch is outside the Company scope")
+    if brand and branch and branch.brand_id != brand.id:
+        raise HTTPException(422, "Branch is outside the selected Brand scope")
 
 
 def _serialize(row: Any) -> Dict[str, Any]:
@@ -108,6 +141,240 @@ def _list(model: Type[Any], db: Session, company_id: int, page: int, page_size: 
     total = query.count()
     rows = query.order_by(model.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     return rows, total
+
+
+def _workflow_records(company: Company, section: str) -> list[dict[str, Any]]:
+    metadata = company.company_metadata or {}
+    if not isinstance(metadata, dict):
+        raise HTTPException(409, "Company metadata is not a valid object")
+    digital_reach = metadata.get("digital_reach", {})
+    if not isinstance(digital_reach, dict):
+        raise HTTPException(409, "Digital Reach metadata is not a valid object")
+    records = digital_reach.get(section, [])
+    if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
+        raise HTTPException(409, f"Digital Reach {section} records are not a valid list")
+    return [dict(record) for record in records]
+
+
+def _validated_workflow_record(section: str, data: Dict[str, Any]) -> dict[str, Any]:
+    input_model = WORKFLOW_INPUTS.get(section)
+    if input_model is None:
+        raise HTTPException(404, "Digital Reach workflow not found")
+    try:
+        return input_model.model_validate(data).model_dump(mode="json", exclude_none=True)
+    except PydanticValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=error.errors(include_context=False, include_input=False, include_url=False),
+        ) from error
+
+
+def _save_workflow_records(
+    db: Session,
+    company: Company,
+    actor: User,
+    request: Request,
+    section: str,
+    records: list[dict[str, Any]],
+    action: str,
+    audit_details: dict[str, Any],
+) -> None:
+    metadata = dict(company.company_metadata or {})
+    digital_reach = dict(metadata.get("digital_reach") or {})
+    digital_reach[section] = records
+    metadata["digital_reach"] = digital_reach
+    company.company_metadata = metadata
+    write_ceo_audit(
+        db,
+        actor,
+        request,
+        f"digital_reach.{section}.{action}",
+        {"company_id": company.id, **audit_details},
+    )
+    db.commit()
+
+
+@router.get("/workflows/{section}")
+def list_workflow_records(
+    company_id: int,
+    section: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_super_admin),
+):
+    if section not in WORKFLOW_INPUTS:
+        raise HTTPException(404, "Digital Reach workflow not found")
+    company = _company(db, company_id)
+    records = _workflow_records(company, section)
+    records = [
+        {**record, "id": str(record.get("id") or f"legacy-{index}")}
+        for index, record in enumerate(records)
+    ]
+    return company_envelope(
+        {section: records, "total": len(records), "page": 1, "page_size": len(records)},
+        company,
+    )
+
+
+@router.get("/workflow-scopes")
+def list_workflow_scopes(
+    company_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_super_admin),
+):
+    company = _company(db, company_id)
+    brands = (
+        db.query(Brand)
+        .filter(Brand.company_id == company.id, Brand.is_active.is_(True))
+        .order_by(Brand.name.asc(), Brand.id.asc())
+        .all()
+    )
+    branches = (
+        db.query(Branch)
+        .filter(
+            Branch.company_id == company.id,
+            Branch.is_deleted.is_(False),
+            Branch.is_active.is_(True),
+        )
+        .order_by(Branch.name.asc(), Branch.id.asc())
+        .all()
+    )
+    return company_envelope(
+        {
+            "brands": [{"id": brand.id, "name": brand.name} for brand in brands],
+            "branches": [
+                {"id": branch.id, "name": branch.name, "brand_id": branch.brand_id}
+                for branch in branches
+            ],
+        },
+        company,
+    )
+
+
+@router.post("/workflows/{section}", status_code=201)
+def create_workflow_record(
+    company_id: int,
+    section: str,
+    payload: RecordPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    if section not in WORKFLOW_INPUTS:
+        raise HTTPException(404, "Digital Reach workflow not found")
+    company = _company(db, company_id, for_update=True)
+    record = _validated_workflow_record(section, payload.data)
+    _validate_scope(db, company, record)
+    records = _workflow_records(company, section)
+    if len(records) >= MAX_WORKFLOW_RECORDS:
+        raise HTTPException(409, f"A Company may have at most {MAX_WORKFLOW_RECORDS} {section} records")
+    timestamp = datetime.now(timezone.utc).isoformat()
+    record.update({"id": uuid4().hex, "created_at": timestamp, "updated_at": timestamp})
+    records = [
+        {**item, "id": item.get("id") or uuid4().hex}
+        for item in records
+    ]
+    records.append(record)
+    _save_workflow_records(
+        db,
+        company,
+        actor,
+        request,
+        section,
+        records,
+        "created",
+        {"resource_id": record["id"], "after": record},
+    )
+    return company_envelope({WORKFLOW_SINGULARS[section]: record}, company)
+
+
+@router.put("/workflows/{section}/{record_id}")
+def update_workflow_record(
+    company_id: int,
+    section: str,
+    payload: RecordPayload,
+    request: Request,
+    record_id: str = Path(min_length=1, max_length=80),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    if section not in WORKFLOW_INPUTS:
+        raise HTTPException(404, "Digital Reach workflow not found")
+    company = _company(db, company_id, for_update=True)
+    records = _workflow_records(company, section)
+    index = next(
+        (
+            i
+            for i, record in enumerate(records)
+            if str(record.get("id") or f"legacy-{i}") == record_id
+        ),
+        None,
+    )
+    if index is None:
+        raise HTTPException(404, f"Digital Reach {section} record not found")
+    record = _validated_workflow_record(section, payload.data)
+    _validate_scope(db, company, record)
+    before = records[index]
+    timestamp = datetime.now(timezone.utc).isoformat()
+    record.update(
+        {
+            "id": before.get("id") or uuid4().hex,
+            "created_at": before.get("created_at") or timestamp,
+            "updated_at": timestamp,
+        }
+    )
+    records = [
+        {**item, "id": item.get("id") or uuid4().hex}
+        for item in records
+    ]
+    records[index] = record
+    _save_workflow_records(
+        db,
+        company,
+        actor,
+        request,
+        section,
+        records,
+        "updated",
+        {"resource_id": record_id, "before": before, "after": record},
+    )
+    return company_envelope({WORKFLOW_SINGULARS[section]: record}, company)
+
+
+@router.delete("/workflows/{section}/{record_id}")
+def delete_workflow_record(
+    company_id: int,
+    section: str,
+    request: Request,
+    record_id: str = Path(min_length=1, max_length=80),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    if section not in WORKFLOW_INPUTS:
+        raise HTTPException(404, "Digital Reach workflow not found")
+    company = _company(db, company_id, for_update=True)
+    records = _workflow_records(company, section)
+    index = next(
+        (
+            i
+            for i, record in enumerate(records)
+            if str(record.get("id") or f"legacy-{i}") == record_id
+        ),
+        None,
+    )
+    if index is None:
+        raise HTTPException(404, f"Digital Reach {section} record not found")
+    deleted = records.pop(index)
+    _save_workflow_records(
+        db,
+        company,
+        actor,
+        request,
+        section,
+        [{**item, "id": item.get("id") or uuid4().hex} for item in records],
+        "deleted",
+        {"resource_id": record_id, "before": deleted},
+    )
+    return company_envelope({"deleted": True, "record_id": record_id}, company)
 
 
 @router.get("/accounts")

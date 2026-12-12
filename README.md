@@ -32,6 +32,16 @@ Run backend regression tests with `../.venv/bin/python -m pytest -q` from
 `npm test -- --watchAll=false --runInBand`, and `npm run build` from
 `frontend/vaidya-vihar-frontend/`.
 
+## Digital Reach company workflows
+
+Company Digital Reach supports audited, Company-scoped CRUD for properties,
+budgets, SEO observations, competitor observations, and growth strategy.
+Records are validated on the backend, scoped to the canonical Company → Brand
+→ Branch hierarchy, and stored without replacing unrelated Company metadata.
+These workflows do not claim live integrations with external providers.
+See the [Digital Reach workflow specification](docs/specifications/digital-reach-company-workflows.md)
+for API routes, validation, persistence, and audit details.
+
 ## Managed login credentials
 
 Login credentials panels are available in Company **CEO & Team**, Outlet

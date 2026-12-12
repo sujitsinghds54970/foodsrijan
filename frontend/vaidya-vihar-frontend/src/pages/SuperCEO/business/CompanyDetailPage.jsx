@@ -126,7 +126,7 @@ const DIGITAL_WORKFLOW_FIELDS = {
     { key: 'allocated_amount', label: 'Allocated amount', type: 'number', required: true },
     { key: 'spent_amount', label: 'Spent amount', type: 'number' },
     { key: 'revenue_amount', label: 'Attributable revenue', type: 'number' },
-    { key: 'currency', label: 'Currency', required: true },
+    { key: 'currency', label: 'Currency', type: 'select', options: ['INR', 'USD', 'EUR', 'GBP'], required: true },
   ],
   seo: [
     { key: 'keyword', label: 'Search keyword', required: true },
@@ -303,6 +303,7 @@ export default function CompanyDetailPage() {
   const [digitalSection, setDigitalSection] = useState('dashboard');
   const [digitalLoading, setDigitalLoading] = useState(false);
   const [digitalSaving, setDigitalSaving] = useState(false);
+  const [digitalScopeOptions, setDigitalScopeOptions] = useState({ brands: [], branches: [] });
   const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
   const [digitalRecords, setDigitalRecords] = useState({});
   const [recordDraft, setRecordDraft] = useState('{}');
@@ -368,44 +369,51 @@ export default function CompanyDetailPage() {
     if (activeTab !== 'digital' || !Number.isInteger(id) || id < 1) return;
     let cancelled = false;
     setDigitalLoading(true);
+    const operationalSections = ['properties', 'budget', 'seo', 'competitors', 'strategy'];
+    const normalizedSections = ['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'];
     Promise.allSettled([
       companyManagementApi.digitalReach(id),
       companyManagementApi.digitalReachAccounts(id),
-      ...['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'].map((section) =>
+      companyManagementApi.digitalReachWorkflowScopes(id),
+      ...normalizedSections.map((section) =>
         companyManagementApi.digitalReachSection(id, section),
+      ),
+      ...operationalSections.map((section) =>
+        companyManagementApi.digitalReachWorkflowSection(id, section),
       ),
     ]).then((results) => {
       if (cancelled) return;
       const legacy = results[0].status === 'fulfilled' ? results[0].value.data.digital_reach || {} : {};
       const accounts = results[1].status === 'fulfilled' ? results[1].value.data.accounts || [] : [];
-      setDigitalReach({ accounts: [], properties: [], team: [], campaigns: [], content: [], analytics: [], budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [], ...legacy, accounts });
-      const sections = ['team', 'campaigns', 'content', 'metrics', 'reviews', 'websites', 'approvals'];
+      const scopes = results[2];
+      setDigitalScopeOptions(scopes.status === 'fulfilled'
+        ? scopes.value.data
+        : { brands: [], branches: [] });
       const records = {};
-      sections.forEach((section, index) => {
-        const result = results[index + 2];
+      normalizedSections.forEach((section, index) => {
+        const result = results[index + 3];
         records[section] = result.status === 'fulfilled' ? (result.value.data[section] || []) : [];
       });
+      const workflowRecords = {};
+      operationalSections.forEach((section, index) => {
+        const result = results[index + normalizedSections.length + 3];
+        workflowRecords[section] = result.status === 'fulfilled' ? (result.value.data[section] || []) : [];
+      });
+      setDigitalReach({
+        properties: [], team: [], campaigns: [], content: [], analytics: [],
+        budget: [], reviews: [], seo: [], competitors: [], strategy: [], approvals: [],
+        ...legacy,
+        ...workflowRecords,
+        accounts,
+      });
       setDigitalRecords(records);
+      if (results.some((result) => result.status === 'rejected')) {
+        toast.error('Some Digital Reach sections could not be loaded. Refresh the page to retry.');
+      }
     }).catch((requestError) => toast.error(apiErrorMessage(requestError, 'Unable to load Digital Reach data.')))
       .finally(() => { if (!cancelled) setDigitalLoading(false); });
     return () => { cancelled = true; };
   }, [activeTab, id]);
-
-  const saveDigitalReach = async (nextReach) => {
-    setDigitalSaving(true);
-    try {
-      await companyManagementApi.updateDigitalReach(id, nextReach);
-      setDigitalReach(nextReach);
-      toast.success('Digital Reach settings saved');
-      await loadAudit();
-      return true;
-    } catch (requestError) {
-      toast.error(apiErrorMessage(requestError, 'Unable to save Digital Reach settings.'));
-      return false;
-    } finally {
-      setDigitalSaving(false);
-    }
-  };
 
   const saveOperationalRecord = async (event) => {
     event.preventDefault();
@@ -413,7 +421,15 @@ export default function CompanyDetailPage() {
     if (!fields) return;
     const existing = Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : [];
     const current = editingOperationalIndex === null ? {} : (existing[editingOperationalIndex] || {});
-    const record = { ...current };
+    const record = {};
+    for (const key of ['brand_id', 'branch_id']) {
+      const rawValue = operationalDraft[key] ?? '';
+      if (rawValue && (!Number.isInteger(Number(rawValue)) || Number(rawValue) < 1)) {
+        toast.error(`${key === 'brand_id' ? 'Brand' : 'Branch'} must be selected from this Company.`);
+        return;
+      }
+      if (rawValue) record[key] = Number(rawValue);
+    }
     for (const field of fields) {
       const rawValue = operationalDraft[field.key] ?? '';
       if (field.required && !String(rawValue).trim()) {
@@ -429,7 +445,7 @@ export default function CompanyDetailPage() {
             toast.error(`${field.label} must be a non-negative number.`);
             return;
           }
-          record[field.key] = value;
+          record[field.key] = String(rawValue).trim();
         }
       } else {
         const value = String(rawValue).trim();
@@ -441,13 +457,33 @@ export default function CompanyDetailPage() {
       }
     }
 
-    const nextRecords = [...existing];
-    if (editingOperationalIndex === null) nextRecords.push(record);
-    else nextRecords[editingOperationalIndex] = record;
-    const saved = await saveDigitalReach({ ...digitalReach, [digitalSection]: nextRecords });
-    if (saved) {
+    setDigitalSaving(true);
+    try {
+      if (editingOperationalIndex === null) {
+        await companyManagementApi.createDigitalReachWorkflowRecord(id, digitalSection, record);
+      } else {
+        if (!current.id) {
+          toast.error('This record cannot be identified for editing. Refresh the section and try again.');
+          return;
+        }
+        await companyManagementApi.updateDigitalReachWorkflowRecord(
+          id,
+          digitalSection,
+          String(current.id),
+          record,
+        );
+      }
+      const response = await companyManagementApi.digitalReachWorkflowSection(id, digitalSection);
+      const savedRecords = response.data[digitalSection] || [];
+      setDigitalReach((currentReach) => ({ ...currentReach, [digitalSection]: savedRecords }));
       setOperationalDraft({});
       setEditingOperationalIndex(null);
+      toast.success(`${DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} record saved`);
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to save this Digital Reach record.'));
+    } finally {
+      setDigitalSaving(false);
     }
   };
 
@@ -459,13 +495,24 @@ export default function CompanyDetailPage() {
   const removeOperationalRecord = async (index) => {
     const existing = Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : [];
     if (!window.confirm('Delete this Digital Reach record?')) return;
-    const saved = await saveDigitalReach({
-      ...digitalReach,
-      [digitalSection]: existing.filter((_, recordIndex) => recordIndex !== index),
-    });
-    if (saved) {
+    const record = existing[index];
+    if (!record?.id) {
+      toast.error('This record cannot be identified for deletion. Refresh the section and try again.');
+      return;
+    }
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.deleteDigitalReachWorkflowRecord(id, digitalSection, String(record.id));
+      const response = await companyManagementApi.digitalReachWorkflowSection(id, digitalSection);
+      setDigitalReach((current) => ({ ...current, [digitalSection]: response.data[digitalSection] || [] }));
       setOperationalDraft({});
       setEditingOperationalIndex(null);
+      toast.success('Digital Reach record deleted');
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to delete this Digital Reach record.'));
+    } finally {
+      setDigitalSaving(false);
     }
   };
 
@@ -862,7 +909,7 @@ export default function CompanyDetailPage() {
                       {[
                         ['Registered accounts', Array.isArray(digitalReach.accounts) ? digitalReach.accounts.length : 0, 'Account registry'],
                         ['Connected accounts', Array.isArray(digitalReach.accounts) ? digitalReach.accounts.filter((item) => item.status === 'connected').length : 0, 'Verified status'],
-                        ['Active properties', Array.isArray(digitalReach.properties) ? digitalReach.properties.filter((item) => item.status === 'live').length : 0, 'Live websites/assets'],
+                        ['Active properties', Array.isArray(digitalReach.properties) ? digitalReach.properties.filter((item) => ['active', 'live'].includes(item.status)).length : 0, 'Live websites/assets'],
                         ['Open approvals', Array.isArray(digitalReach.approvals) ? digitalReach.approvals.filter((item) => item.status !== 'approved').length : 0, 'Pending governance'],
                       ].map(([label, value, caption]) => (
                         <article className="digital-reach-kpi" key={label}><span>{label}</span><strong>{value}</strong><small>{caption}</small></article>
@@ -902,8 +949,42 @@ export default function CompanyDetailPage() {
                     <SectionHeader eyebrow="Digital command center" title={DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} />
                     {DIGITAL_WORKFLOW_FIELDS[digitalSection] ? (
                       <>
-                        <p className="digital-reach-empty-note">Records are saved to this Company’s audited Digital Reach metadata. External provider values must be verified before entry.</p>
+                        <p className="digital-reach-empty-note">Company-scoped records are validated and audited on save. External provider data is not fabricated or synchronized without an integration.</p>
                         <form className="digital-operational-form" onSubmit={saveOperationalRecord}>
+                          <label>
+                            <span>Brand scope</span>
+                            <select
+                              value={operationalDraft.brand_id || ''}
+                              onChange={(event) => setOperationalDraft((current) => ({
+                                ...current,
+                                brand_id: event.target.value,
+                                branch_id: digitalScopeOptions.branches.some(
+                                  (branch) => String(branch.id) === String(current.branch_id)
+                                    && (!event.target.value || String(branch.brand_id) === event.target.value),
+                                ) ? current.branch_id : '',
+                              }))}
+                            >
+                              <option value="">Company-wide</option>
+                              {digitalScopeOptions.brands.map((brand) => (
+                                <option key={brand.id} value={brand.id}>{brand.name}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            <span>Branch scope</span>
+                            <select
+                              value={operationalDraft.branch_id || ''}
+                              onChange={(event) => setOperationalDraft((current) => ({ ...current, branch_id: event.target.value }))}
+                            >
+                              <option value="">All branches</option>
+                              {digitalScopeOptions.branches
+                                .filter((branch) => !operationalDraft.brand_id
+                                  || String(branch.brand_id) === String(operationalDraft.brand_id))
+                                .map((branch) => (
+                                  <option key={branch.id} value={branch.id}>{branch.name}</option>
+                                ))}
+                            </select>
+                          </label>
                           {DIGITAL_WORKFLOW_FIELDS[digitalSection].map((field) => (
                             <label key={field.key}>
                               <span>{field.label}{field.required ? ' *' : ''}</span>

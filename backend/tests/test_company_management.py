@@ -432,6 +432,214 @@ def test_company_digital_reach_persists_and_is_audited(test_context):
     assert audit.json()["data"]["total"] == 1
 
 
+def test_digital_reach_workflows_support_company_scoped_crud_and_audit(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Workflow One").json()["data"]["company"]["id"]
+    other_company_id = create_company(client, name="Workflow Two").json()["data"]["company"]["id"]
+    company = db.query(Company).filter(Company.id == company_id).one()
+    company.company_metadata = {
+        "unrelated": {"retained": True},
+        "digital_reach": {"custom_setting": "keep"},
+    }
+    db.commit()
+    records = {
+        "properties": {
+            "name": "Order website",
+            "type": "website",
+            "url": "https://orders.example.test",
+            "status": "active",
+        },
+        "budget": {
+            "campaign": "Autumn launch",
+            "period": "2026-Q4",
+            "allocated_amount": "12000.50",
+            "spent_amount": "2500.25",
+            "revenue_amount": "9000",
+            "currency": "inr",
+        },
+        "seo": {
+            "keyword": "fresh meals",
+            "page_url": "https://foodsrijan.example.test/menu",
+            "search_volume": 1000,
+            "rank": 4,
+            "impressions": 500,
+            "clicks": 28,
+        },
+        "competitors": {
+            "name": "Example Kitchen",
+            "website": "https://example-kitchen.test",
+            "strengths": "Local delivery",
+        },
+        "strategy": {
+            "title": "Improve repeat orders",
+            "objective": "Increase returning customers",
+            "start_date": "2026-10-01",
+            "due_date": "2026-12-31",
+            "status": "planned",
+        },
+    }
+
+    singulars = {
+        "properties": "property",
+        "budget": "budget",
+        "seo": "seo_record",
+        "competitors": "competitor",
+        "strategy": "initiative",
+    }
+    created_ids = {}
+    for section, record in records.items():
+        response = client.post(
+            f"/api/super-ceo/companies/{company_id}/digital-reach/workflows/{section}",
+            json={"data": record},
+        )
+        assert response.status_code == 201, response.text
+        created_ids[section] = response.json()["data"][singulars[section]]["id"]
+
+        listing = client.get(
+            f"/api/super-ceo/companies/{company_id}/digital-reach/workflows/{section}"
+        )
+        assert listing.status_code == 200
+        assert listing.json()["data"]["total"] == 1
+        assert listing.json()["data"][section][0]["id"] == created_ids[section]
+
+        wrong_company = client.delete(
+            f"/api/super-ceo/companies/{other_company_id}/digital-reach/workflows/{section}/{created_ids[section]}"
+        )
+        assert wrong_company.status_code == 404
+
+        updated_record = {**record, "brand_id": None}
+        update = client.put(
+            f"/api/super-ceo/companies/{company_id}/digital-reach/workflows/{section}/{created_ids[section]}",
+            json={"data": updated_record},
+        )
+        assert update.status_code == 200, update.text
+
+        delete = client.delete(
+            f"/api/super-ceo/companies/{company_id}/digital-reach/workflows/{section}/{created_ids[section]}"
+        )
+        assert delete.status_code == 200
+        assert delete.json()["data"]["deleted"] is True
+
+    audit = client.get(
+        f"/api/super-ceo/companies/{company_id}/audit",
+        params={"action": "digital_reach.budget.created"},
+    )
+    assert audit.status_code == 200
+    assert audit.json()["data"]["total"] == 1
+    db.refresh(company)
+    assert company.company_metadata["unrelated"] == {"retained": True}
+    assert company.company_metadata["digital_reach"]["custom_setting"] == "keep"
+
+
+def test_digital_reach_workflows_require_super_ceo():
+    response = TestClient(app).get(
+        "/api/super-ceo/companies/1/digital-reach/workflows/properties"
+    )
+    assert response.status_code == 401
+
+
+def test_digital_reach_workflows_reject_invalid_values_and_scope_injection(test_context):
+    client, _, _ = test_context
+    company_id = create_company(client, name="Workflow Validation").json()["data"]["company"]["id"]
+    base_path = f"/api/super-ceo/companies/{company_id}/digital-reach/workflows"
+
+    invalid_budget = client.post(
+        f"{base_path}/budget",
+        json={"data": {
+            "campaign": "Launch",
+            "period": "2026-Q4",
+            "allocated_amount": "-1",
+            "currency": "INR",
+        }},
+    )
+    assert invalid_budget.status_code == 422
+
+    injected_scope = client.post(
+        f"{base_path}/properties",
+        json={"data": {
+            "name": "External",
+            "type": "website",
+            "company_id": company_id + 1,
+        }},
+    )
+    assert injected_scope.status_code == 422
+
+    invalid_url = client.post(
+        f"{base_path}/seo",
+        json={"data": {
+            "keyword": "fresh meals",
+            "page_url": "https://user:password@example.test/menu",
+        }},
+    )
+    assert invalid_url.status_code == 422
+
+    invalid_dates = client.post(
+        f"{base_path}/strategy",
+        json={"data": {
+            "title": "Launch",
+            "objective": "Improve reach",
+            "start_date": "2026-12-31",
+            "due_date": "2026-10-01",
+        }},
+    )
+    assert invalid_dates.status_code == 422
+
+
+def test_digital_reach_workflow_brand_and_branch_scopes_stay_within_company(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Scoped Reach").json()["data"]["company"]["id"]
+    other_company_id = create_company(client, name="Other Scoped Reach").json()["data"]["company"]["id"]
+    brand = Brand(company_id=company_id, name="Scoped Brand", slug="scoped-brand")
+    sibling_brand = Brand(company_id=company_id, name="Sibling Brand", slug="sibling-brand")
+    other_company_brand = Brand(company_id=other_company_id, name="Other Brand", slug="other-brand")
+    db.add_all([brand, sibling_brand, other_company_brand])
+    db.flush()
+    branch = Branch(
+        company_id=company_id,
+        brand_id=brand.id,
+        name="Scoped Branch",
+        location="North",
+        address="1 Main Street",
+        city="Mumbai",
+        state="Maharashtra",
+        pincode="400001",
+        phone="+919876543210",
+        email="branch@example.test",
+        branch_code="SCOPED-1",
+        is_active=True,
+        is_deleted=False,
+    )
+    db.add(branch)
+    db.commit()
+    base_path = f"/api/super-ceo/companies/{company_id}/digital-reach"
+
+    scopes = client.get(f"{base_path}/workflow-scopes")
+    assert scopes.status_code == 200
+    assert {item["id"] for item in scopes.json()["data"]["brands"]} == {brand.id, sibling_brand.id}
+    assert [item["id"] for item in scopes.json()["data"]["branches"]] == [branch.id]
+
+    invalid_brand = client.post(
+        f"{base_path}/workflows/properties",
+        json={"data": {
+            "name": "Other company property",
+            "type": "website",
+            "brand_id": other_company_brand.id,
+        }},
+    )
+    assert invalid_brand.status_code == 422
+
+    invalid_branch_hierarchy = client.post(
+        f"{base_path}/workflows/properties",
+        json={"data": {
+            "name": "Mismatched property",
+            "type": "website",
+            "brand_id": sibling_brand.id,
+            "branch_id": branch.id,
+        }},
+    )
+    assert invalid_branch_hierarchy.status_code == 422
+
+
 def test_normalized_digital_account_crud_and_company_tenant_isolation(test_context):
     client, db, _ = test_context
     company_id = create_company(client, name="Reach One").json()["data"]["company"]["id"]
