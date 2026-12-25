@@ -2,6 +2,7 @@
   "name": "vaidya-vihar-frontend",
   "version": "1.0.0",
   "private": true,
+  "proxy": "http://127.0.0.1:8000",
   "dependencies": {
     "@ag-grid-community/all-modules": "^27.3.0",
     "@emotion/react": "^11.10.0",

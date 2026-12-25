@@ -91,6 +91,9 @@ npm audit --omit=dev
 - WebAuthn and company suites: 67 tests passed.
 - Frontend tests: **11 passed**.
 - Frontend production build: passed, with existing ESLint/CSS-order warnings.
+- Frontend TypeScript check: passed.
+- Windows local frontend proxy: `/api` and local realtime paths proxy to
+  `127.0.0.1:8000`.
 - PostgreSQL 17.6 isolated loopback cluster: SQLAlchemy and psycopg connected
   successfully; application role is not a superuser and has `pg_catalog`
   /`pg_type` access.
@@ -100,7 +103,10 @@ npm audit --omit=dev
 - Python dependency audit: `pip-audit` was installed but the audit process
   remained unconfirmed before the validation window ended.
 - Migration graph: blocked until the Mac migration file is supplied.
-- Browser viewport testing: not executed in this pass.
+- Browser viewport testing: authenticated Digital Reach page passed at 375px,
+  768px, 1280px, and 1440px; property create/edit/delete passed at 1280px.
+- PostgreSQL/ORM compatibility: boolean `server_default` values now use
+  `false` instead of SQLite-style integer `0`.
 
 ## Remaining blockers
 
@@ -110,7 +116,6 @@ npm audit --omit=dev
    PostgreSQL databases.
 3. Recheck the complete backend suite and PostgreSQL-backed integration suite
    after migration recovery.
-4. Execute authenticated 375px, 768px, 1280px, and 1440px browser checks.
 
 ## Next milestone
 
