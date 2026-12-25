@@ -39,6 +39,7 @@ from app.models.company_structure import role_permissions
 from app.models.authority import RoleAssignment
 from app.models.ceo import CeoAuditLog
 from app.models.doctor_portal import Order
+from app.models.webauthn import WebAuthnChallenge, WebAuthnCredential
 from app.routes.super_ceo.companies import router
 from app.routes.company_ceo import require_company_ceo
 from app.utils.auth_system import auth_guard, require_super_admin
@@ -81,6 +82,8 @@ def test_context():
         DigitalReview.__table__,
         DigitalWebsite.__table__,
         DigitalApproval.__table__,
+        WebAuthnCredential.__table__,
+        WebAuthnChallenge.__table__,
     ]
     Base.metadata.create_all(engine, tables=tables)
     session = Session(engine, expire_on_commit=False)

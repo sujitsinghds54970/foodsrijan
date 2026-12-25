@@ -214,9 +214,11 @@ def test_staff_regularization_creates_record_only_after_manager_approval(attenda
 
     fence(attendance)
     now = service.utc_now().replace(tzinfo=timezone.utc).astimezone(ZoneInfo(attendance["outlet_a"].timezone or "UTC"))
-    work_date = now.date()
-    requested_in = (now - timedelta(hours=8)).strftime("%H:%M")
-    requested_out = (now - timedelta(minutes=2)).strftime("%H:%M")
+    clock_in_at = now - timedelta(hours=1)
+    clock_out_at = now - timedelta(minutes=5)
+    work_date = clock_in_at.date()
+    requested_in = clock_in_at.strftime("%H:%M")
+    requested_out = clock_out_at.strftime("%H:%M")
     submitted = call(
         attendance, "staff_a", "post", "staff/attendance/regularizations",
         json={"work_date": work_date.isoformat(), "requested_clock_in": requested_in,

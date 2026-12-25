@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -12,6 +12,8 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.main import app
 from app.routes.file_serving import SafeUploadStaticFiles
+from app.routes.ceo.security import _save_branding_asset
+from app.utils.file_utils import replace_file
 from app.routes.super_ceo.profile import resolve_profile_actor
 from app.models import Company, User
 from app.models.ceo import CeoAuditLog
@@ -153,6 +155,34 @@ def test_static_uploads_do_not_serve_svg(tmp_path):
     response = TestClient(upload_app).get("/uploads/logo.svg")
 
     assert response.status_code == 404
+
+
+def test_ceo_branding_upload_rejects_svg(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.routes.ceo.security.CEO_BRANDING_DIR", tmp_path)
+    upload = UploadFile(
+        filename="brand.svg",
+        file=io.BytesIO(b"<svg><script>alert(1)</script></svg>"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        _save_branding_asset(upload, prefix="logo")
+
+    assert error.value.status_code == 415
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_rejected_svg_replacement_preserves_existing_asset(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.utils.file_utils.UPLOADS_DIR", tmp_path)
+    existing = tmp_path / "staff" / "existing.png"
+    existing.parent.mkdir()
+    existing.write_bytes(b"existing-image")
+    upload = UploadFile(filename="brand.svg", file=io.BytesIO(b"<svg></svg>"))
+
+    with pytest.raises(HTTPException) as error:
+        replace_file("/api/files/staff/existing.png", upload, "staff")
+
+    assert error.value.status_code == 415
+    assert existing.read_bytes() == b"existing-image"
 
 
 def test_activity_is_paginated(profile_context):

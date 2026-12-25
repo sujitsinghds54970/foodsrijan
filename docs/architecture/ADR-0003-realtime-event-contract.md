@@ -16,6 +16,12 @@ Use versioned WebSocket events with at-least-once delivery and idempotent
 client application by `version_id`. Publish events only for explicit
 production changes, not every draft editor keystroke.
 
+WebSocket connections must use an exact allowlisted browser `Origin`. The
+client sends its access token in the first WebSocket message after the
+handshake; credentials must never appear in the socket URL. Legacy channel
+subscriptions are limited to the authenticated user's private channel and
+assigned branch, and role-wide channels are not client-selectable.
+
 Initial event names include:
 
 - `theme.published`

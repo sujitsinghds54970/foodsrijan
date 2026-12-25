@@ -1,4 +1,6 @@
-from fastapi import FastAPI, Request, WebSocket
+import asyncio
+import json
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -6,7 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from jose import JWTError
 import uvicorn
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Import your existing routers and components
 from app.routes.auth_routes import router as auth_router
@@ -83,7 +85,7 @@ from app.services.websocket_service import (
     websocket_endpoint,
 )
 from app.database import SessionLocal, test_connection
-from app.models import ProfileType, User, UserCompany
+from app.models import Branch, ProfileType, User, UserCompany
 from app.models.company_structure import ensure_food_erp_seed_data
 from app.models.patient_entry import CustomerEntry
 from app.models.daily_entry_module import DailyEntryModule
@@ -118,30 +120,103 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 app.mount("/uploads", SafeUploadStaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 
-@app.websocket("/ws")
-async def authenticated_websocket(websocket: WebSocket):
-    token = websocket.query_params.get("token")
-    if not token:
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost",
+    "http://127.0.0.1",
+    "http://0.0.0.0",
+    "https://localhost",
+    "https://127.0.0.1",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://0.0.0.0:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://0.0.0.0:8000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://0.0.0.0:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://0.0.0.0:4173",
+]
+
+
+def _configured_cors_origins() -> list[str]:
+    configured = os.getenv("CORS_ORIGINS")
+    if not configured:
+        return DEFAULT_CORS_ORIGINS
+    try:
+        origins = json.loads(configured)
+    except json.JSONDecodeError:
+        origins = [origin.strip() for origin in configured.split(",") if origin.strip()]
+    if not isinstance(origins, list) or not all(isinstance(origin, str) and origin for origin in origins):
+        raise ValueError("CORS_ORIGINS must be a JSON array or comma-separated list of origins")
+    return [origin.rstrip("/") for origin in origins]
+
+
+ALLOWED_ORIGINS = frozenset(_configured_cors_origins())
+
+
+async def _authenticate_websocket(websocket: WebSocket) -> tuple[User, int | None] | None:
+    origin = websocket.headers.get("origin")
+    if not origin or origin.rstrip("/") not in ALLOWED_ORIGINS:
+        await websocket.close(code=4403, reason="Origin not allowed")
+        return None
+
+    await websocket.accept()
+    try:
+        message = await asyncio.wait_for(websocket.receive_json(), timeout=5)
+    except asyncio.TimeoutError:
         await websocket.close(code=4401, reason="Authentication required")
-        return
+        return None
+    except WebSocketDisconnect:
+        return None
+    except (ValueError, json.JSONDecodeError):
+        await websocket.close(code=4401, reason="Invalid authentication message")
+        return None
+
+    token = message.get("token") if isinstance(message, dict) and message.get("type") == "authenticate" else None
+    if not isinstance(token, str) or not token:
+        await websocket.close(code=4401, reason="Authentication required")
+        return None
+    if is_token_revoked(token):
+        await websocket.close(code=4401, reason="Session has been signed out")
+        return None
     try:
         payload = decode_access_token(token)
     except JWTError:
         await websocket.close(code=4401, reason="Invalid authentication token")
-        return
+        return None
+
     user_id = payload.get("user_id")
-    if not user_id:
+    if type(user_id) is not int:
         await websocket.close(code=4401, reason="Invalid authentication token")
-        return
+        return None
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
         if not user:
             await websocket.close(code=4403, reason="User is inactive")
-            return
-        await websocket_endpoint(websocket, user.id, user.role, user.username)
+            return None
+        company_id = user.current_company_id or user.company_id
+        branch_id = None
+        if user.branch_id is not None and company_id is not None:
+            branch_id = db.query(Branch.id).filter(
+                Branch.id == user.branch_id,
+                Branch.company_id == company_id,
+                Branch.is_deleted.is_(False),
+            ).scalar()
+        return user, branch_id
     finally:
         db.close()
+
+
+@app.websocket("/ws")
+async def authenticated_websocket(websocket: WebSocket):
+    authenticated = await _authenticate_websocket(websocket)
+    if authenticated:
+        user, branch_id = authenticated
+        await websocket_endpoint(websocket, user.id, user.role, user.username, branch_id)
 
 
 def _theme_socket_scope(db, user: User) -> tuple[int | None, int | None, str | None]:
@@ -160,28 +235,12 @@ def _theme_socket_scope(db, user: User) -> tuple[int | None, int | None, str | N
 
 @app.websocket("/api/ws/theme-updates")
 async def theme_updates_websocket(websocket: WebSocket):
-    token = websocket.query_params.get("token")
-    if not token:
-        await websocket.close(code=4401, reason="Authentication required")
+    authenticated = await _authenticate_websocket(websocket)
+    if not authenticated:
         return
-    if is_token_revoked(token):
-        await websocket.close(code=4401, reason="Session has been signed out")
-        return
-    try:
-        payload = decode_access_token(token)
-    except JWTError:
-        await websocket.close(code=4401, reason="Invalid authentication token")
-        return
-    user_id = payload.get("user_id")
-    if not user_id:
-        await websocket.close(code=4401, reason="Invalid authentication token")
-        return
+    user, _ = authenticated
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
-        if not user:
-            await websocket.close(code=4403, reason="User is inactive")
-            return
         subscriber_id = user.id
         profile_type_id, company_id, profile_key = _theme_socket_scope(db, user)
     finally:
@@ -204,30 +263,13 @@ async def outlet_domain_events_websocket(websocket: WebSocket):
     authenticated user's own record - never from client-supplied query
     params - so a socket can only ever join its own tenant channel.
     """
-    token = websocket.query_params.get("token")
-    if not token:
-        await websocket.close(code=4401, reason="Authentication required")
+    authenticated = await _authenticate_websocket(websocket)
+    if not authenticated:
         return
-    if is_token_revoked(token):
-        await websocket.close(code=4401, reason="Session has been signed out")
-        return
-    try:
-        payload = decode_access_token(token)
-    except JWTError:
-        await websocket.close(code=4401, reason="Invalid authentication token")
-        return
-    user_id = payload.get("user_id")
-    if not user_id:
-        await websocket.close(code=4401, reason="Invalid authentication token")
-        return
+    user, _ = authenticated
 
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
-        if not user:
-            await websocket.close(code=4403, reason="User is inactive")
-            return
-
         is_outlet_manager = bool(getattr(user, "is_outlet_manager", False))
         is_company_ceo = bool(getattr(user, "is_company_ceo", False))
         if not is_outlet_manager and not is_company_ceo:
@@ -307,29 +349,55 @@ async def tenant_company_middleware(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def media_session_cookie_middleware(request: Request, call_next):
+    response = await call_next(request)
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return response
+
+    token = token.strip()
+    try:
+        payload = decode_access_token(token)
+    except JWTError:
+        response.delete_cookie(
+            "media_access_token",
+            path="/api/files",
+            secure=request.url.scheme == "https",
+            samesite="lax",
+        )
+        return response
+
+    if is_token_revoked(token):
+        response.delete_cookie(
+            "media_access_token",
+            path="/api/files",
+            secure=request.url.scheme == "https",
+            samesite="lax",
+        )
+        return response
+
+    expires_at = payload.get("exp")
+    if isinstance(expires_at, (int, float)):
+        max_age = max(0, int(expires_at - datetime.now(timezone.utc).timestamp()))
+        if max_age:
+            response.set_cookie(
+                "media_access_token",
+                token,
+                max_age=max_age,
+                path="/api/files",
+                secure=request.url.scheme == "https",
+                httponly=True,
+                samesite="lax",
+            )
+    return response
+
+
 # CORS middleware - Explicitly allow localhost origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost",
-        "http://127.0.0.1",
-        "http://0.0.0.0",
-        "https://localhost",
-        "https://127.0.0.1",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://0.0.0.0:3000",
-        "http://localhost:8000",
-        "http://127.0.0.1:8000",
-        "http://0.0.0.0:8000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://0.0.0.0:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-        "http://0.0.0.0:4173",
-    ],
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$",
+    allow_origins=list(ALLOWED_ORIGINS),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

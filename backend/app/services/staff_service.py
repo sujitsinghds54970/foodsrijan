@@ -355,6 +355,7 @@ def serialize_staff(staff: User, *, masked: bool, include_private_email: bool = 
 
 def serialize_staff_list_item(staff: User) -> dict[str, Any]:
     row = serialize_staff(staff, masked=True, include_sensitive_fields=True)
+    row["photo_url"] = staff.profile_photo_url
     for key in ("current_address", "permanent_address", "emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation"):
         row.pop(key, None)
     return row

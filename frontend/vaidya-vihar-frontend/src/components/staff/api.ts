@@ -33,41 +33,10 @@ const API_BASE =
 const STAFF_BASE = `${API_BASE}/api/staff`
 const TASK_BASE = `${API_BASE}/api/tasks`
 
-function getMediaAccessToken(): string | null {
-  if (typeof window === 'undefined') {
-    return null
-  }
-
-  const token = window.localStorage.getItem('patient_portal_token') || window.localStorage.getItem('token')
-  const normalized = (token || '').trim()
-  return normalized || null
-}
-
-function withMediaToken(url: string): string {
-  const token = getMediaAccessToken()
-  if (!token || typeof window === 'undefined') {
-    return url
-  }
-
+function normalizeMediaUrl(url: string): string {
+  if (typeof window === 'undefined') return url
   try {
-    const resolved = new URL(url, window.location.origin)
-    const apiFilesBase = new URL(`${API_BASE}/api/files/`, window.location.origin)
-
-    if (resolved.origin !== apiFilesBase.origin || !resolved.pathname.startsWith(apiFilesBase.pathname)) {
-      return resolved.toString()
-    }
-
-    // For staff photos and attendance images, don't add access_token query param
-    // to avoid ORB (Opaque Response Blocking) issues. Backend allows these without auth.
-    if (resolved.pathname.includes('/api/files/staff/') || resolved.pathname.includes('/api/files/attendance/')) {
-      return resolved.toString()
-    }
-
-    if (!resolved.searchParams.has('access_token')) {
-      resolved.searchParams.set('access_token', token)
-    }
-
-    return resolved.toString()
+    return new URL(url, window.location.origin).toString()
   } catch {
     return url
   }
@@ -83,18 +52,18 @@ export function resolveStaffMediaUrl(path?: string | null): string {
   }
 
   if (/^https?:\/\//i.test(raw)) {
-    return withMediaToken(raw)
+    return normalizeMediaUrl(raw)
   }
 
   if (raw.startsWith('/api/files/')) {
-    return withMediaToken(`${API_BASE}${raw}`)
+    return normalizeMediaUrl(`${API_BASE}${raw}`)
   }
 
   if (raw.startsWith('/')) {
-    return withMediaToken(`${API_BASE}${raw}`)
+    return normalizeMediaUrl(`${API_BASE}${raw}`)
   }
 
-  return withMediaToken(`${API_BASE}/api/files/${raw}`)
+  return normalizeMediaUrl(`${API_BASE}/api/files/${raw}`)
 }
 
 export function getApiErrorMessage(error: any, fallback: string): string {

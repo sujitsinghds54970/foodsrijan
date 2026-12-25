@@ -455,7 +455,12 @@ def _save_branding_asset(upload: UploadFile, *, prefix: str) -> str:
     CEO_BRANDING_DIR.mkdir(parents=True, exist_ok=True)
     source_name = (upload.filename or "").strip() or "asset.bin"
     extension = os.path.splitext(source_name)[1].lower() or ".bin"
-    safe_ext = extension if extension in {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico"} else ".bin"
+    if extension == ".svg":
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="SVG branding assets are not supported",
+        )
+    safe_ext = extension if extension in {".png", ".jpg", ".jpeg", ".webp", ".ico"} else ".bin"
     filename = f"{prefix}_{int(datetime.utcnow().timestamp())}_{secrets.token_hex(4)}{safe_ext}"
     relative_path = f"ceo/branding/{filename}"
     destination = CEO_BRANDING_DIR / filename

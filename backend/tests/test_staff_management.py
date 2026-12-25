@@ -32,7 +32,7 @@ from app.models import (
 from app.models.authority import RoleAssignment
 from app.models.ceo import CeoAuditLog
 from app.models.hr import StaffAttendanceLog, StaffProfile, StaffRequest, StaffTask
-from app.models.payroll.models import PayrollRun, PayrollRunStatus, PayrollTransaction
+from app.models.payroll.models import Payslip, PayrollRun, PayrollRunStatus, PayrollTransaction
 from app.models.workforce import Goal, GoalProgressUpdate, Task
 from app.services import file_storage
 from app.services.staff_rate_limit import reset_state as reset_staff_rate_limits
@@ -154,6 +154,7 @@ def ctx(monkeypatch, tmp_path):
             GoalProgressUpdate.__table__,
             PayrollRun.__table__,
             PayrollTransaction.__table__,
+            Payslip.__table__,
         ],
     )
     db = Session(engine, expire_on_commit=False)
@@ -347,7 +348,13 @@ def ctx(monkeypatch, tmp_path):
         ]
     )
     db.flush()
-    payroll_run = PayrollRun(branch_id=outlet_a.id, month=9, year=2026, status=PayrollRunStatus.DRAFT)
+    payroll_run = PayrollRun(
+        company_id=company_a.id,
+        branch_id=outlet_a.id,
+        month=9,
+        year=2026,
+        status=PayrollRunStatus.PAID,
+    )
     db.add(payroll_run)
     db.flush()
     db.add(
@@ -357,6 +364,16 @@ def ctx(monkeypatch, tmp_path):
             base_salary=30000,
             total_deductions=2000,
             net_pay=28000,
+        )
+    )
+    db.add(
+        Payslip(
+            payroll_run_id=payroll_run.id,
+            user_id=staff_a.id,
+            total_gross=30000,
+            total_deductions=2000,
+            net_pay=28000,
+            status="paid",
         )
     )
     db.commit()
@@ -419,7 +436,7 @@ def _image_bytes() -> bytes:
 
 
 def test_registered_staff_routes_present():
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi().get("paths", {}))
     assert "/api/manager/staff" in paths
     assert "/api/manager/staff/stats" in paths
     assert "/api/manager/staff/{staff_id}" in paths

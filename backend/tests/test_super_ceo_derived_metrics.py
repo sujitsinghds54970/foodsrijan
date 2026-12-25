@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.main import app
+from app.main import app, initialize_app_runtime
 from app.models import Branch, Company, Customer, DailyAnalyticsSnapshot, FinanceExpense, Invoice, Payment, User
 from app.models.customer import CustomerProfile
 from app.models.daily_entry_module import DailyEntryModule
@@ -60,12 +60,20 @@ def db_session():
 
 
 @pytest.fixture()
-def client(db_session):
+def client(db_session, monkeypatch):
     def override_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[require_super_admin] = lambda: SUPER_USER
+    monkeypatch.setattr(
+        app.router,
+        "on_startup",
+        [
+            handler for handler in app.router.on_startup
+            if handler is not initialize_app_runtime
+        ],
+    )
     try:
         with TestClient(app) as test_client:
             yield test_client

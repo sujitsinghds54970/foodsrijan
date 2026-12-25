@@ -404,6 +404,7 @@ def update_me(payload: StaffMeUpdateRequest, db: Session = Depends(get_db), curr
 
     if payload.photo_url is not None:
         profile.photo_path = _to_photo_path(payload.photo_url)
+        current_user.profile_photo_url = _to_photo_path(payload.photo_url)
 
     if payload.address is not None:
         profile.address = payload.address

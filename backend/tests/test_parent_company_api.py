@@ -1,12 +1,14 @@
 import pytest
+from contextlib import contextmanager
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+from starlette.websockets import WebSocketDisconnect
 
 from app.database import Base, get_db
-from app.main import app
+from app.main import app, initialize_app_runtime
 from app.models import Company, User
 from app.models.ceo import CeoAuditLog
 from app.services.websocket_service import connection_manager
@@ -16,8 +18,14 @@ from app.utils.auth_system import auth_guard, require_super_admin
 @pytest.fixture()
 def parent_context(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    monkeypatch.setattr(
+        app.router,
+        "on_startup",
+        [handler for handler in app.router.on_startup if handler is not initialize_app_runtime],
+    )
     Base.metadata.create_all(engine, tables=[Company.__table__, User.__table__, CeoAuditLog.__table__])
     db = Session(engine, expire_on_commit=False)
+    monkeypatch.setattr("app.main.SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
     actor = User(
         username="parent_ceo",
         email="parent@example.test",
@@ -46,6 +54,13 @@ def parent_context(monkeypatch):
     engine.dispose()
 
 
+@contextmanager
+def _authenticated_socket(client, path, token):
+    with client.websocket_connect(path, headers={"origin": "http://localhost:3000"}) as websocket:
+        websocket.send_json({"type": "authenticate", "token": token})
+        yield websocket
+
+
 def test_get_creates_parent_company(parent_context):
     client, db, _, _ = parent_context
     response = client.get("/api/super-ceo/parent-company")
@@ -59,7 +74,7 @@ def test_authenticated_websocket_accepts_super_ceo(parent_context):
     token = auth_guard.create_access_token(
         {"sub": actor.username, "user_id": actor.id, "role": actor.role}
     )
-    with client.websocket_connect(f"/ws?token={token}") as websocket:
+    with _authenticated_socket(client, "/ws", token) as websocket:
         websocket.send_json({"type": "ping"})
         assert websocket.receive_json()["type"] == "pong"
 
@@ -69,8 +84,8 @@ def test_multiple_websocket_tabs_remain_connected(parent_context):
     token = auth_guard.create_access_token(
         {"sub": actor.username, "user_id": actor.id, "role": actor.role}
     )
-    with client.websocket_connect(f"/ws?token={token}") as first:
-        with client.websocket_connect(f"/ws?token={token}") as second:
+    with _authenticated_socket(client, "/ws", token) as first:
+        with _authenticated_socket(client, "/ws", token) as second:
             first.send_json({"type": "ping"})
             second.send_json({"type": "ping"})
             assert first.receive_json()["type"] == "pong"
@@ -81,9 +96,68 @@ def test_multiple_websocket_tabs_remain_connected(parent_context):
 
 def test_websocket_rejects_missing_token(parent_context):
     client, _, _, _ = parent_context
-    with pytest.raises(Exception):
-        with client.websocket_connect("/ws"):
-            pass
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect("/ws", headers={"origin": "http://localhost:3000"}) as websocket:
+            websocket.send_json({"type": "ping"})
+            websocket.receive_json()
+    assert error.value.code == 4401
+
+
+def test_websocket_does_not_authenticate_from_query_token(parent_context):
+    client, _, actor, _ = parent_context
+    token = auth_guard.create_access_token(
+        {"sub": actor.username, "user_id": actor.id, "role": actor.role}
+    )
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect(
+            f"/ws?token={token}",
+            headers={"origin": "http://localhost:3000"},
+        ) as websocket:
+            websocket.send_json({"type": "ping"})
+            websocket.receive_json()
+    assert error.value.code == 4401
+
+
+def test_websocket_rejects_untrusted_origin(parent_context):
+    client, _, actor, _ = parent_context
+    token = auth_guard.create_access_token(
+        {"sub": actor.username, "user_id": actor.id, "role": actor.role}
+    )
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect(
+            "/ws",
+            headers={"origin": "https://attacker.example"},
+        ) as websocket:
+            websocket.send_json({"type": "authenticate", "token": token})
+    assert error.value.code == 4403
+
+
+def test_websocket_rejects_cross_tenant_channel_subscription(parent_context):
+    client, _, actor, _ = parent_context
+    token = auth_guard.create_access_token(
+        {"sub": actor.username, "user_id": actor.id, "role": actor.role}
+    )
+    with _authenticated_socket(client, "/ws", token) as websocket:
+        websocket.send_json({"type": "subscribe", "channel": "role:super_ceo"})
+        response = websocket.receive_json()
+        assert response["type"] == "error"
+        assert "outside" in response["message"]
+        assert actor.id not in connection_manager.get_channel_subscribers("role:super_ceo")
+        assert actor.id in connection_manager.get_channel_subscribers(f"user:{actor.id}")
+
+
+def test_authenticated_api_response_sets_path_scoped_media_cookie(parent_context):
+    client, _, actor, _ = parent_context
+    token = auth_guard.create_access_token(
+        {"sub": actor.username, "user_id": actor.id, "role": actor.role}
+    )
+    response = client.get("/", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.cookies.get("media_access_token") == token
+    set_cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "path=/api/files" in set_cookie
 
 
 def test_get_reuses_existing_foodsrijan_company(parent_context):

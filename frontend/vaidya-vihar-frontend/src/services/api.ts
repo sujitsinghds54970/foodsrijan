@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 
 const API_BASE = window.location.origin;
 
-export const api = axios.create({ baseURL: API_BASE });
+export const api = axios.create({ baseURL: API_BASE, withCredentials: true });
 
 const AUTH_STORAGE_KEYS = [
   'token',

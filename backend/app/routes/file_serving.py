@@ -3,7 +3,7 @@ File Serving Routes
 Serves uploaded files (PDFs, images, etc.) from the uploads directory
 """
 from datetime import datetime
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, status
 from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 import os
@@ -117,7 +117,7 @@ def _enforce_doctor_report_access(filename: str, current_user: User, db: Session
 def _resolve_current_user(
     db: Session,
     authorization: Optional[str],
-    access_token: Optional[str],
+    media_access_token: Optional[str],
 ) -> User:
     bearer_token: Optional[str] = None
 
@@ -126,8 +126,8 @@ def _resolve_current_user(
         if scheme.lower() == "bearer" and raw_token.strip():
             bearer_token = raw_token.strip()
 
-    if bearer_token is None and access_token:
-        candidate = access_token.strip()
+    if bearer_token is None and media_access_token:
+        candidate = media_access_token.strip()
         if candidate:
             bearer_token = candidate
 
@@ -154,7 +154,7 @@ async def serve_file(
     filename: str,
     db: Session = Depends(get_db),
     authorization: Optional[str] = Header(default=None),
-    access_token: Optional[str] = Query(default=None),
+    media_access_token: Optional[str] = Cookie(default=None),
 ):
     """
     Serve a file from the uploads directory
@@ -176,19 +176,14 @@ async def serve_file(
     if filename.lower().endswith(".svg"):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="SVG files are not served")
 
-    # For selected image files (staff photos, attendance images, CEO branding assets),
-    # allow without authentication so browser <img> tags can render without auth headers.
-    # This avoids ORB (Opaque Response Blocking) issues with query parameter tokens
     is_image = filename.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico'))
-    is_staff_or_attendance_image = 'staff/' in filename or 'attendance/' in filename
     is_ceo_branding_image = 'ceo/branding/' in filename
     is_parent_company_branding_image = filename.startswith(("company-logos/", "company-banners/"))
 
-    # If it's a non-image file (PDFs, orders) or a sensitive image, require authentication
     if not is_image or (is_image and not (
-        is_staff_or_attendance_image or is_ceo_branding_image or is_parent_company_branding_image
+        is_ceo_branding_image or is_parent_company_branding_image
     )):
-        current_user = _resolve_current_user(db, authorization, access_token)
+        current_user = _resolve_current_user(db, authorization, media_access_token)
         _enforce_doctor_report_access(filename, current_user, db)
     
     # Build the absolute path to the requested file

@@ -1,4 +1,4 @@
-"""Initialize all database tables for SQLite."""
+"""Initialize all registered SQLAlchemy tables for the configured PostgreSQL database."""
 import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -20,4 +20,4 @@ import app.models.branch_lis
 
 # Create all tables
 Base.metadata.create_all(bind=engine)
-print("✅ All tables created successfully!")
+print("All registered database tables were created or verified successfully.")

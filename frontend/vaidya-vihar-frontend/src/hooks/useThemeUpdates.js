@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useTheme } from '../context/ThemeContext';
 import api from '../services/api';
-import { authenticatedSocketUrl } from '../services/domainSocketUrl';
+import { authenticatedSocketUrl, socketAuthenticationMessage } from '../services/domainSocketUrl';
 
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30000;
@@ -37,7 +37,15 @@ export default function useThemeUpdates() {
       const url = authenticatedSocketUrl('/api/ws/theme-updates');
       if (disposed || !url) return;
       socket = new WebSocket(url);
-      socket.onopen = () => { attempt = 0; };
+      socket.onopen = () => {
+        const message = socketAuthenticationMessage();
+        if (!message) {
+          socket.close();
+          return;
+        }
+        socket.send(message);
+        attempt = 0;
+      };
       socket.onmessage = (message) => {
         try {
           const event = JSON.parse(String(message.data));

@@ -3,6 +3,8 @@ import axios, { AxiosHeaders } from 'axios';
 import toast from 'react-hot-toast';
 import { authenticatePasswordlesslyWithBiometric, authenticateWithBiometric } from '../services/webauthn';
 
+axios.defaults.withCredentials = true;
+
 interface User {
   id: number;
   username: string;

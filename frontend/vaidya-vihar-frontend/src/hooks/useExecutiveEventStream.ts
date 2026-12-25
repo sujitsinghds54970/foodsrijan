@@ -19,7 +19,6 @@ const buildSocketUrl = (): string | null => {
 
   const url = new URL('/ws', api.defaults.baseURL || window.location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.searchParams.set('token', token);
   return url.toString();
 };
 
@@ -69,6 +68,12 @@ export function useExecutiveEventStream(eventNames: string[], onEvent: (event: E
       }
 
       socket.onopen = () => {
+        const token = window.localStorage.getItem('token');
+        if (!token) {
+          socket?.close();
+          return;
+        }
+        socket.send(JSON.stringify({ type: 'authenticate', token }));
         attempt = 0;
       };
 

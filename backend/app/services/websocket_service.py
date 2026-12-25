@@ -154,10 +154,15 @@ class ConnectionManager:
         # Lock for thread-safe operations
         self._lock = asyncio.Lock()
 
-    async def connect(self, websocket: WebSocket, user_id: int, user_type: str, username: str):
-        """Accept and register a new WebSocket connection"""
-        await websocket.accept()
-        
+    async def connect(
+        self,
+        websocket: WebSocket,
+        user_id: int,
+        user_type: str,
+        username: str,
+        branch_id: Optional[int] = None,
+    ):
+        """Register a WebSocket connection after its route authenticates it."""
         async with self._lock:
             self.active_connections[user_id].add(websocket)
             self.user_info[user_id] = UserConnection(
@@ -171,11 +176,10 @@ class ConnectionManager:
             self.channels[private_channel].add(user_id)
             self.user_info[user_id].subscribed_channels.append(private_channel)
             
-            # Subscribe to role-based channel
-            role_channel = f"role:{user_type}"
-            if user_id not in self.channels[role_channel]:
-                self.channels[role_channel].add(user_id)
-                self.user_info[user_id].subscribed_channels.append(role_channel)
+            if branch_id is not None:
+                branch_channel = f"branch:{branch_id}"
+                self.channels[branch_channel].add(user_id)
+                self.user_info[user_id].subscribed_channels.append(branch_channel)
 
         # Send pending notifications
         await self._send_pending_notifications(user_id)
@@ -273,8 +277,7 @@ class ConnectionManager:
         company_id: Optional[int] = None,
         profile_type_key: Optional[str] = None,
     ) -> ThemeSubscriber:
-        """Accept and register a scoped theme socket."""
-        await websocket.accept()
+        """Register a scoped theme socket after its route authenticates it."""
         subscriber = ThemeSubscriber(
             user_id=user_id,
             profile_type_id=profile_type_id,
@@ -332,7 +335,6 @@ class ConnectionManager:
         return sent_count
 
     async def connect_domain_socket(self, websocket: WebSocket, subscriber: DomainSubscriber) -> DomainSubscriber:
-        await websocket.accept()
         self.domain_connections[websocket] = subscriber
         try:
             self.domain_event_loop = asyncio.get_running_loop()
@@ -671,9 +673,18 @@ async def notify_role(
 
 # WebSocket endpoint handlers
 
-async def websocket_endpoint(websocket: WebSocket, user_id: int, user_type: str, username: str):
+async def websocket_endpoint(
+    websocket: WebSocket,
+    user_id: int,
+    user_type: str,
+    username: str,
+    branch_id: Optional[int] = None,
+):
     """Main WebSocket endpoint handler"""
-    channel = await connection_manager.connect(websocket, user_id, user_type, username)
+    await connection_manager.connect(websocket, user_id, user_type, username, branch_id)
+    allowed_channels = {f"user:{user_id}"}
+    if branch_id is not None:
+        allowed_channels.add(f"branch:{branch_id}")
     
     try:
         while True:
@@ -691,23 +702,35 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, user_type: str,
                     await websocket.send_json({"type": "pong", "timestamp": datetime.now().isoformat()})
                     
                 elif message_type == "subscribe":
-                    # Subscribe to a channel
                     target_channel = message.get("channel")
-                    if target_channel:
+                    if isinstance(target_channel, str) and target_channel in allowed_channels:
                         await connection_manager.subscribe_to_channel(user_id, target_channel)
                         await websocket.send_json({
                             "type": "subscribed",
                             "channel": target_channel
                         })
+                    else:
+                        await websocket.send_json({
+                            "type": "error",
+                            "message": "Channel is outside the authenticated user's scope"
+                        })
                         
                 elif message_type == "unsubscribe":
-                    # Unsubscribe from a channel
                     target_channel = message.get("channel")
-                    if target_channel:
+                    if (
+                        isinstance(target_channel, str)
+                        and target_channel in allowed_channels
+                        and target_channel != f"user:{user_id}"
+                    ):
                         await connection_manager.unsubscribe_from_channel(user_id, target_channel)
                         await websocket.send_json({
                             "type": "unsubscribed",
                             "channel": target_channel
+                        })
+                    else:
+                        await websocket.send_json({
+                            "type": "error",
+                            "message": "Channel is outside the authenticated user's scope"
                         })
                         
                 elif message_type == "mark_read":
@@ -720,13 +743,17 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, user_type: str,
                     })
                     
                 elif message_type == "typing":
-                    # Send typing indicator to channel
                     target_channel = message.get("channel")
                     is_typing = message.get("is_typing", True)
-                    if target_channel:
+                    if isinstance(target_channel, str) and target_channel in allowed_channels:
                         await connection_manager.send_typing_indicator(
                             user_id, target_channel, is_typing
                         )
+                    else:
+                        await websocket.send_json({
+                            "type": "error",
+                            "message": "Channel is outside the authenticated user's scope"
+                        })
                         
                 else:
                     # Echo back unknown messages

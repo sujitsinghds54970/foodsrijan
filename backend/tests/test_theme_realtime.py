@@ -1,6 +1,7 @@
 import asyncio
 import io
 import time
+from contextlib import contextmanager
 from datetime import timedelta
 
 import pytest
@@ -12,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 from starlette.websockets import WebSocketDisconnect
 
 from app.database import Base, get_db
-from app.main import app
+from app.main import app, initialize_app_runtime
 from app.models import Company, ProfileType, User
 from app.models.ceo import CeoAuditLog
 from app.models.themes import Theme, ThemeAssignment, ThemeVersion
@@ -32,6 +33,13 @@ def _token(user: User) -> str:
     )
 
 
+@contextmanager
+def _authenticated_socket(client, path, token):
+    with client.websocket_connect(path, headers={"origin": "http://localhost:3000"}) as websocket:
+        websocket.send_json({"type": "authenticate", "token": token})
+        yield websocket
+
+
 @pytest.fixture()
 def realtime_context(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -48,6 +56,11 @@ def realtime_context(monkeypatch):
         ],
     )
     db = Session(engine, expire_on_commit=False)
+    monkeypatch.setattr(
+        app.router,
+        "on_startup",
+        [handler for handler in app.router.on_startup if handler is not initialize_app_runtime],
+    )
     monkeypatch.setattr("app.main.SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
 
     company = Company(name="Srijan Foods", slug="srijan-foods", is_active=True)
@@ -178,16 +191,20 @@ def _draft_version(db: Session, profile: ProfileType, company_id: int | None, to
 def test_theme_socket_rejects_missing_token(realtime_context):
     client, _ = realtime_context
     with pytest.raises(WebSocketDisconnect) as error:
-        with client.websocket_connect("/api/ws/theme-updates"):
-            pass
+        with client.websocket_connect(
+            "/api/ws/theme-updates",
+            headers={"origin": "http://localhost:3000"},
+        ) as socket:
+            socket.send_json({"type": "ping"})
+            socket.receive_json()
     assert error.value.code == 4401
 
 
 def test_theme_socket_rejects_invalid_token(realtime_context):
     client, _ = realtime_context
     with pytest.raises(WebSocketDisconnect) as error:
-        with client.websocket_connect("/api/ws/theme-updates?token=not-a-jwt"):
-            pass
+        with _authenticated_socket(client, "/api/ws/theme-updates", "not-a-jwt") as socket:
+            socket.receive_json()
     assert error.value.code == 4401
 
 
@@ -195,15 +212,15 @@ def test_theme_socket_rejects_inactive_user(realtime_context):
     client, context = realtime_context
     token = _token(context["users"]["inactive"])
     with pytest.raises(WebSocketDisconnect) as error:
-        with client.websocket_connect(f"/api/ws/theme-updates?token={token}"):
-            pass
+        with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
+            socket.receive_json()
     assert error.value.code == 4403
 
 
 def test_theme_socket_accepts_valid_token_and_answers_ping(realtime_context):
     client, context = realtime_context
     token = _token(context["users"]["company_ceo"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}") as socket:
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
         socket.send_json({"type": "ping"})
         assert socket.receive_json()["type"] == "pong"
 
@@ -211,7 +228,9 @@ def test_theme_socket_accepts_valid_token_and_answers_ping(realtime_context):
 def test_theme_socket_derives_profile_type_and_company_scope(realtime_context):
     client, context = realtime_context
     token = _token(context["users"]["company_ceo"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}"):
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
+        socket.send_json({"type": "ping"})
+        assert socket.receive_json()["type"] == "pong"
         subscriber = next(iter(connection_manager.theme_connections.values()))
         assert subscriber.user_id == context["users"]["company_ceo"].id
         assert subscriber.profile_type_id == context["profiles"]["company_ceo"].id
@@ -221,7 +240,9 @@ def test_theme_socket_derives_profile_type_and_company_scope(realtime_context):
 def test_super_ceo_socket_has_no_company_scope(realtime_context):
     client, context = realtime_context
     token = _token(context["users"]["super_ceo"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}"):
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
+        socket.send_json({"type": "ping"})
+        assert socket.receive_json()["type"] == "pong"
         subscriber = next(iter(connection_manager.theme_connections.values()))
         assert subscriber.profile_type_id == context["profiles"]["super_ceo"].id
         assert subscriber.company_id is None
@@ -230,7 +251,7 @@ def test_super_ceo_socket_has_no_company_scope(realtime_context):
 def test_socket_is_unregistered_on_disconnect(realtime_context):
     client, context = realtime_context
     token = _token(context["users"]["chef"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}") as socket:
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
         socket.send_json({"type": "ping"})
         socket.receive_json()
         assert connection_manager.theme_connection_count() == 1
@@ -309,8 +330,8 @@ def test_publish_emits_theme_published_event_to_scoped_socket(realtime_context):
 
     ceo_token = _token(context["users"]["company_ceo"])
     rival_token = _token(context["users"]["other_ceo"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={ceo_token}") as socket, \
-            client.websocket_connect(f"/api/ws/theme-updates?token={rival_token}") as rival_socket:
+    with _authenticated_socket(client, "/api/ws/theme-updates", ceo_token) as socket, \
+            _authenticated_socket(client, "/api/ws/theme-updates", rival_token) as rival_socket:
         response = client.post(f"/api/super-ceo/themes/{theme.id}/versions/{version.id}/publish")
         assert response.status_code == 200
         event = socket.receive_json()
@@ -356,7 +377,7 @@ def test_published_event_reports_changed_token_paths(realtime_context):
     db.commit()
 
     token = _token(context["users"]["chef"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}") as socket:
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
         assert client.post(f"/api/super-ceo/themes/{theme.id}/versions/{second.id}/publish").status_code == 200
         event = socket.receive_json()
     assert event["changed_token_paths"] == ["color.semantic.primary"]
@@ -368,7 +389,7 @@ def test_first_publish_reports_every_token_path(realtime_context):
     tokens = default_tokens()
     theme, version = _draft_version(db, context["profiles"]["chef"], None, tokens)
     token = _token(context["users"]["chef"])
-    with client.websocket_connect(f"/api/ws/theme-updates?token={token}") as socket:
+    with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
         assert client.post(f"/api/super-ceo/themes/{theme.id}/versions/{version.id}/publish").status_code == 200
         event = socket.receive_json()
     assert event["changed_token_paths"] == changed_token_paths(None, tokens)
@@ -590,7 +611,7 @@ def test_company_ceo_uploads_personal_profile_photo_to_own_folder(realtime_conte
 
 def test_profile_requires_authentication(realtime_context):
     client, _ = realtime_context
-    assert client.get("/api/super-ceo/profile").status_code == 403
+    assert client.get("/api/super-ceo/profile").status_code == 401
 
 
 def test_theme_socket_rejects_revoked_token(realtime_context):
@@ -600,6 +621,6 @@ def test_theme_socket_rejects_revoked_token(realtime_context):
     token = _token(context["users"]["company_ceo"])
     revoke_token(token)
     with pytest.raises(WebSocketDisconnect) as error:
-        with client.websocket_connect(f"/api/ws/theme-updates?token={token}"):
-            pass
+        with _authenticated_socket(client, "/api/ws/theme-updates", token) as socket:
+            socket.receive_json()
     assert error.value.code == 4401
