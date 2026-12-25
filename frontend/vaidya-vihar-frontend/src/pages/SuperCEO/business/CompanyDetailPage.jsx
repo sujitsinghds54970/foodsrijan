@@ -307,6 +307,7 @@ export default function CompanyDetailPage() {
   const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
   const [digitalRecords, setDigitalRecords] = useState({});
   const [recordDraft, setRecordDraft] = useState('{}');
+  const [editingNormalizedId, setEditingNormalizedId] = useState(null);
   const [operationalDraft, setOperationalDraft] = useState({});
   const [editingOperationalIndex, setEditingOperationalIndex] = useState(null);
   const ceo = company?.ceo;
@@ -571,14 +572,42 @@ export default function CompanyDetailPage() {
     }
     setDigitalSaving(true);
     try {
-      await companyManagementApi.createDigitalReachSection(id, digitalSection, data);
+      if (editingNormalizedId === null) {
+        await companyManagementApi.createDigitalReachSection(id, digitalSection, data);
+      } else {
+        await companyManagementApi.updateDigitalReachSection(id, digitalSection, editingNormalizedId, data);
+      }
       const response = await companyManagementApi.digitalReachSection(id, digitalSection);
       setDigitalRecords((current) => ({ ...current, [digitalSection]: response.data[digitalSection] || [] }));
       setRecordDraft('{}');
+      setEditingNormalizedId(null);
       toast.success(`${DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} record saved`);
       await loadAudit();
     } catch (requestError) {
       toast.error(apiErrorMessage(requestError, 'Unable to save this Digital Reach record.'));
+    } finally {
+      setDigitalSaving(false);
+    }
+  };
+
+  const editDigitalRecord = (record) => {
+    setEditingNormalizedId(Number(record.id));
+    setRecordDraft(JSON.stringify(record, null, 2));
+  };
+
+  const deleteDigitalRecord = async (record) => {
+    if (!window.confirm('Delete this normalized Digital Reach record?')) return;
+    setDigitalSaving(true);
+    try {
+      await companyManagementApi.deleteDigitalReachSection(id, digitalSection, Number(record.id));
+      const response = await companyManagementApi.digitalReachSection(id, digitalSection);
+      setDigitalRecords((current) => ({ ...current, [digitalSection]: response.data[digitalSection] || [] }));
+      setRecordDraft('{}');
+      setEditingNormalizedId(null);
+      toast.success('Digital Reach record deleted');
+      await loadAudit();
+    } catch (requestError) {
+      toast.error(apiErrorMessage(requestError, 'Unable to delete this Digital Reach record.'));
     } finally {
       setDigitalSaving(false);
     }
@@ -1034,10 +1063,26 @@ export default function CompanyDetailPage() {
                         </div>
                         <form className="digital-record-form" onSubmit={addDigitalRecord}>
                           <label><span>Record JSON</span><textarea value={recordDraft} onChange={(event) => setRecordDraft(event.target.value)} rows={7} /></label>
-                          <button className="primary-button" type="submit" disabled={digitalSaving}>Save record</button>
+                          <button className="primary-button" type="submit" disabled={digitalSaving}>{editingNormalizedId === null ? 'Save record' : 'Update record'}</button>
+                          {editingNormalizedId !== null && (
+                            <button className="ghost-button" type="button" disabled={digitalSaving} onClick={() => { setEditingNormalizedId(null); setRecordDraft('{}'); }}>Cancel edit</button>
+                          )}
                         </form>
                         {(Array.isArray(digitalRecords[digitalSection]) ? digitalRecords[digitalSection] : []).length > 0 ? (
-                          <pre className="digital-record-preview">{JSON.stringify(digitalRecords[digitalSection], null, 2)}</pre>
+                          <div className="digital-record-preview">
+                            {digitalRecords[digitalSection].map((record) => (
+                              <article key={record.id} className="digital-operational-card">
+                                <div className="digital-operational-card-header">
+                                  <strong>{record.name || record.title || record.platform || `Record ${record.id}`}</strong>
+                                  <div>
+                                    <button className="ghost-button compact" type="button" disabled={digitalSaving} onClick={() => editDigitalRecord(record)}>Edit</button>
+                                    <button className="ghost-button compact" type="button" disabled={digitalSaving} onClick={() => deleteDigitalRecord(record)}>Delete</button>
+                                  </div>
+                                </div>
+                                <pre>{JSON.stringify(record, null, 2)}</pre>
+                              </article>
+                            ))}
+                          </div>
                         ) : <EmptyState title="No records yet" description="Create the first authorized record for this operational section." />}
                       </>
                     )}

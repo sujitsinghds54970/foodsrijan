@@ -48,6 +48,11 @@ company-scoped CRUD, strict Pydantic validation, hierarchy checks, and audit
 logging. Existing records use the company metadata compatibility structure and
 must not be duplicated or replaced.
 
+Normalized Digital Reach accounts, team assignments, campaigns, content,
+metrics, reviews, websites, and approvals support company-scoped list/create,
+update/delete, and audit operations where applicable. No external provider
+results or publication success are fabricated.
+
 ## Security status
 
 - WebSocket access tokens are sent only in the first authenticated WebSocket

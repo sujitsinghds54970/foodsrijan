@@ -144,6 +144,74 @@ def _list(model: Type[Any], db: Session, company_id: int, page: int, page_size: 
     return rows, total
 
 
+def _update_normalized(
+    model: Type[Any],
+    db: Session,
+    company_id: int,
+    record_id: int,
+    payload: RecordPayload,
+    request: Request,
+    actor: User,
+    section: str,
+):
+    company = _company(db, company_id)
+    row = db.query(model).filter(model.id == record_id, model.company_id == company.id).first()
+    if not row:
+        raise HTTPException(404, f"Digital Reach {section[:-1] if section.endswith('s') else section} not found")
+    _validate_scope(db, company, payload.data)
+    before = _serialize(row)
+    data = dict(payload.data)
+    data.pop("company_id", None)
+    for key in ("budget_amount", "actual_spend", "attributable_revenue", "rating"):
+        if key in data and data[key] is not None:
+            data[key] = Decimal(str(data[key]))
+    for key, value in data.items():
+        if hasattr(row, key):
+            setattr(row, key, value)
+    db.commit()
+    db.refresh(row)
+    write_ceo_audit(db, actor, request, f"digital_reach.{section}.updated", {
+        "company_id": company.id,
+        "resource_id": row.id,
+        "before": before,
+        "after": _serialize(row),
+    })
+    db.commit()
+    singular = {
+        "team": "assignment",
+        "campaigns": "campaign",
+        "content": "content_item",
+        "metrics": "metric",
+        "reviews": "review",
+        "websites": "website",
+        "approvals": "approval",
+    }
+    return company_envelope({singular[section]: _serialize(row)}, company)
+
+
+def _delete_normalized(
+    model: Type[Any],
+    db: Session,
+    company_id: int,
+    record_id: int,
+    request: Request,
+    actor: User,
+    section: str,
+):
+    company = _company(db, company_id)
+    row = db.query(model).filter(model.id == record_id, model.company_id == company.id).first()
+    if not row:
+        raise HTTPException(404, f"Digital Reach {section[:-1] if section.endswith('s') else section} not found")
+    db.delete(row)
+    db.commit()
+    write_ceo_audit(db, actor, request, f"digital_reach.{section}.deleted", {
+        "company_id": company.id,
+        "resource_id": record_id,
+    })
+    db.commit()
+    return company_envelope({"deleted": True, "record_id": record_id}, company)
+
+
 def _workflow_records(company: Company, section: str) -> list[dict[str, Any]]:
     metadata = company.company_metadata or {}
     if not isinstance(metadata, dict):
@@ -440,6 +508,18 @@ def create_team_assignment(company_id: int, payload: RecordPayload, request: Req
     return _crud(DigitalTeamAssignment, db, _company(db, company_id), payload, request, actor, section="team")
 
 
+@router.put("/team/{record_id}")
+def update_team_assignment(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                           db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalTeamAssignment, db, company_id, record_id, payload, request, actor, "team")
+
+
+@router.delete("/team/{record_id}")
+def delete_team_assignment(company_id: int, record_id: int, request: Request,
+                           db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalTeamAssignment, db, company_id, record_id, request, actor, "team")
+
+
 @router.get("/campaigns")
 def list_campaigns(company_id: int, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
     company = _company(db, company_id)
@@ -451,6 +531,18 @@ def list_campaigns(company_id: int, db: Session = Depends(get_db), _: User = Dep
 def create_campaign(company_id: int, payload: RecordPayload, request: Request,
                     db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
     return _crud(DigitalCampaign, db, _company(db, company_id), payload, request, actor, section="campaigns")
+
+
+@router.put("/campaigns/{record_id}")
+def update_campaign(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                    db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalCampaign, db, company_id, record_id, payload, request, actor, "campaigns")
+
+
+@router.delete("/campaigns/{record_id}")
+def delete_campaign(company_id: int, record_id: int, request: Request,
+                    db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalCampaign, db, company_id, record_id, request, actor, "campaigns")
 
 
 @router.get("/content")
@@ -466,6 +558,18 @@ def create_content(company_id: int, payload: RecordPayload, request: Request,
     return _crud(DigitalContentItem, db, _company(db, company_id), payload, request, actor, section="content")
 
 
+@router.put("/content/{record_id}")
+def update_content(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                   db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalContentItem, db, company_id, record_id, payload, request, actor, "content")
+
+
+@router.delete("/content/{record_id}")
+def delete_content(company_id: int, record_id: int, request: Request,
+                   db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalContentItem, db, company_id, record_id, request, actor, "content")
+
+
 @router.get("/metrics")
 def list_metrics(company_id: int, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
     company = _company(db, company_id)
@@ -477,6 +581,18 @@ def list_metrics(company_id: int, db: Session = Depends(get_db), _: User = Depen
 def create_metric(company_id: int, payload: RecordPayload, request: Request,
                   db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
     return _crud(DigitalMetricObservation, db, _company(db, company_id), payload, request, actor, section="metrics")
+
+
+@router.put("/metrics/{record_id}")
+def update_metric(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                  db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalMetricObservation, db, company_id, record_id, payload, request, actor, "metrics")
+
+
+@router.delete("/metrics/{record_id}")
+def delete_metric(company_id: int, record_id: int, request: Request,
+                  db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalMetricObservation, db, company_id, record_id, request, actor, "metrics")
 
 
 @router.get("/reviews")
@@ -492,6 +608,18 @@ def create_review(company_id: int, payload: RecordPayload, request: Request,
     return _crud(DigitalReview, db, _company(db, company_id), payload, request, actor, section="reviews")
 
 
+@router.put("/reviews/{record_id}")
+def update_review(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                  db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalReview, db, company_id, record_id, payload, request, actor, "reviews")
+
+
+@router.delete("/reviews/{record_id}")
+def delete_review(company_id: int, record_id: int, request: Request,
+                  db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalReview, db, company_id, record_id, request, actor, "reviews")
+
+
 @router.get("/websites")
 def list_websites(company_id: int, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
     company = _company(db, company_id)
@@ -503,6 +631,18 @@ def list_websites(company_id: int, db: Session = Depends(get_db), _: User = Depe
 def create_website(company_id: int, payload: RecordPayload, request: Request,
                    db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
     return _crud(DigitalWebsite, db, _company(db, company_id), payload, request, actor, section="websites")
+
+
+@router.put("/websites/{record_id}")
+def update_website(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                   db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalWebsite, db, company_id, record_id, payload, request, actor, "websites")
+
+
+@router.delete("/websites/{record_id}")
+def delete_website(company_id: int, record_id: int, request: Request,
+                   db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalWebsite, db, company_id, record_id, request, actor, "websites")
 
 
 @router.post("/websites/{record_id}/publish")
@@ -561,6 +701,18 @@ def list_approvals(company_id: int, db: Session = Depends(get_db), _: User = Dep
 def create_approval(company_id: int, payload: RecordPayload, request: Request,
                     db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
     return _crud(DigitalApproval, db, _company(db, company_id), payload, request, actor, section="approvals")
+
+
+@router.put("/approvals/{record_id}")
+def update_approval(company_id: int, record_id: int, payload: RecordPayload, request: Request,
+                    db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _update_normalized(DigitalApproval, db, company_id, record_id, payload, request, actor, "approvals")
+
+
+@router.delete("/approvals/{record_id}")
+def delete_approval(company_id: int, record_id: int, request: Request,
+                    db: Session = Depends(get_db), actor: User = Depends(require_super_admin)):
+    return _delete_normalized(DigitalApproval, db, company_id, record_id, request, actor, "approvals")
 
 
 @router.post("/approvals/{record_id}/decision")

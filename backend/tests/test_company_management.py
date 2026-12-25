@@ -681,6 +681,48 @@ def test_normalized_digital_account_crud_and_company_tenant_isolation(test_conte
     assert db.query(DigitalAsset).filter(DigitalAsset.id == account_id).first() is None
 
 
+def test_normalized_digital_reach_sections_support_update_delete_and_cross_tenant_scope(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Normalized Reach").json()["data"]["company"]["id"]
+    other_company_id = create_company(client, name="Other Normalized Reach").json()["data"]["company"]["id"]
+
+    campaign = client.post(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/campaigns",
+        json={"data": {
+            "name": "Autumn Launch",
+            "objective": "Acquisition",
+            "channel": "Social",
+            "budget_amount": "1000.25",
+            "actual_spend": "0",
+            "attributable_revenue": "0",
+        }},
+    )
+    assert campaign.status_code == 200, campaign.text
+    campaign_id = campaign.json()["data"]["campaign"]["id"]
+
+    updated = client.put(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/campaigns/{campaign_id}",
+        json={"data": {"status": "active", "actual_spend": "125.50", "company_id": other_company_id}},
+    )
+    assert updated.status_code == 200, updated.text
+    row = db.query(DigitalCampaign).filter(DigitalCampaign.id == campaign_id).one()
+    assert row.company_id == company_id
+    assert row.status == "active"
+    assert str(row.actual_spend) == "125.50"
+
+    wrong_company = client.delete(
+        f"/api/super-ceo/companies/{other_company_id}/digital-reach/campaigns/{campaign_id}"
+    )
+    assert wrong_company.status_code == 404
+    assert db.query(DigitalCampaign).filter(DigitalCampaign.id == campaign_id).first() is not None
+
+    removed = client.delete(
+        f"/api/super-ceo/companies/{company_id}/digital-reach/campaigns/{campaign_id}"
+    )
+    assert removed.status_code == 200
+    assert db.query(DigitalCampaign).filter(DigitalCampaign.id == campaign_id).first() is None
+
+
 def test_campaign_decimal_persistence_and_approval_decision(test_context):
     client, db, _ = test_context
     company_id = create_company(client, name="Decimal Reach").json()["data"]["company"]["id"]

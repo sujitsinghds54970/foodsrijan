@@ -237,6 +237,19 @@ export const companyManagementApi = {
     data: DigitalReachRecord,
   ) =>
     (await api.post<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/${section}`, { data })).data,
+  updateDigitalReachSection: async (
+    companyId: number,
+    section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals',
+    recordId: number,
+    data: DigitalReachRecord,
+  ) =>
+    (await api.put<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/${section}/${recordId}`, { data })).data,
+  deleteDigitalReachSection: async (
+    companyId: number,
+    section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals',
+    recordId: number,
+  ) =>
+    (await api.delete<ApiEnvelope<{ deleted: boolean; record_id: number }>>(`${companiesPath}/${companyId}/digital-reach/${section}/${recordId}`)).data,
   createDigitalReachWorkflowRecord: async (companyId: number, section: DigitalReachWorkflowSection, data: DigitalReachRecord) =>
     (await api.post<ApiEnvelope<Record<string, DigitalReachRecord>>>(`${companiesPath}/${companyId}/digital-reach/workflows/${section}`, { data })).data,
   updateDigitalReachWorkflowRecord: async (
