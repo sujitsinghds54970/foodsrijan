@@ -305,13 +305,34 @@ export default function CompanyDetailPage() {
   const [digitalSaving, setDigitalSaving] = useState(false);
   const [digitalScopeOptions, setDigitalScopeOptions] = useState({ brands: [], branches: [] });
   const [accountDraft, setAccountDraft] = useState({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+  const [editingAccountId, setEditingAccountId] = useState(null);
   const [digitalRecords, setDigitalRecords] = useState({});
   const [recordDraft, setRecordDraft] = useState('{}');
   const [editingNormalizedId, setEditingNormalizedId] = useState(null);
+  const [digitalSearch, setDigitalSearch] = useState('');
+  const [digitalSort, setDigitalSort] = useState('newest');
   const [operationalDraft, setOperationalDraft] = useState({});
   const [editingOperationalIndex, setEditingOperationalIndex] = useState(null);
   const ceo = company?.ceo;
   const auditPageCount = Math.max(1, Math.ceil(auditTotal / 20));
+
+  const filterAndSortDigitalRecords = (records) => {
+    const needle = digitalSearch.trim().toLowerCase();
+    const filtered = (Array.isArray(records) ? records : []).filter((record) => (
+      !needle
+      || JSON.stringify(record).toLowerCase().includes(needle)
+    ));
+    return filtered.slice().sort((left, right) => {
+      if (digitalSort === 'name') {
+        const leftName = String(left.name || left.title || left.keyword || left.campaign || '').toLowerCase();
+        const rightName = String(right.name || right.title || right.keyword || right.campaign || '').toLowerCase();
+        return leftName.localeCompare(rightName);
+      }
+      const leftId = Number(left.id) || 0;
+      const rightId = Number(right.id) || 0;
+      return digitalSort === 'oldest' ? leftId - rightId : rightId - leftId;
+    });
+  };
 
   useEffect(() => {
     if (!Number.isInteger(id) || id < 1) return;
@@ -525,18 +546,24 @@ export default function CompanyDetailPage() {
     }
     setDigitalSaving(true);
     try {
-      await companyManagementApi.createDigitalReachAccount(id, {
+      const data = {
         category: accountDraft.category,
         platform: accountDraft.platform.trim(),
         name: accountDraft.name.trim(),
         official_url: accountDraft.url.trim() || null,
         status: accountDraft.status,
-      });
+      };
+      if (editingAccountId === null) {
+        await companyManagementApi.createDigitalReachAccount(id, data);
+      } else {
+        await companyManagementApi.updateDigitalReachAccount(id, editingAccountId, data);
+      }
       const response = await companyManagementApi.digitalReachAccounts(id);
       setDigitalReach((current) => ({ ...current, accounts: response.data.accounts || [] }));
-      toast.success('Digital account registered');
+      toast.success(editingAccountId === null ? 'Digital account registered' : 'Digital account updated');
       await loadAudit();
       setAccountDraft({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+      setEditingAccountId(null);
     } catch (requestError) {
       toast.error(apiErrorMessage(requestError, 'Unable to register this digital account.'));
     } finally {
@@ -557,6 +584,19 @@ export default function CompanyDetailPage() {
     } finally {
       setDigitalSaving(false);
     }
+  };
+
+  const editDigitalAccount = (account) => {
+    setEditingAccountId(Number(account.id));
+    setAccountDraft({
+      category: account.category || 'Social',
+      platform: account.platform || '',
+      name: account.name || '',
+      url: account.official_url || account.url || '',
+      status: account.status || 'not_connected',
+      brand: '',
+      owner: '',
+    });
   };
 
   const addDigitalRecord = async (event) => {
@@ -950,6 +990,10 @@ export default function CompanyDetailPage() {
                 {digitalSection === 'accounts' && (
                   <section className="panel">
                     <SectionHeader eyebrow="Asset registry" title="Digital Accounts & Assets" />
+                    <div className="digital-reach-toolbar">
+                      <label><span>Search</span><input value={digitalSearch} onChange={(event) => setDigitalSearch(event.target.value)} placeholder="Search accounts" /></label>
+                      <label><span>Sort</span><select value={digitalSort} onChange={(event) => setDigitalSort(event.target.value)}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name A-Z</option></select></label>
+                    </div>
                     <form className="digital-account-form" onSubmit={addDigitalAccount}>
                       <label><span>Category</span><select value={accountDraft.category} onChange={(event) => setAccountDraft((current) => ({ ...current, category: event.target.value }))}><option>Social</option><option>Commerce</option><option>Marketing</option><option>Analytics</option><option>Website</option><option>Support</option><option>Other</option></select></label>
                       <label><span>Platform</span><input value={accountDraft.platform} onChange={(event) => setAccountDraft((current) => ({ ...current, platform: event.target.value }))} placeholder="Instagram, Google..." /></label>
@@ -958,15 +1002,22 @@ export default function CompanyDetailPage() {
                       <label><span>Status</span><select value={accountDraft.status} onChange={(event) => setAccountDraft((current) => ({ ...current, status: event.target.value }))}><option value="not_connected">Not connected</option><option value="connected">Connected</option><option value="data_delayed">Data delayed</option><option value="permission_denied">Permission denied</option><option value="integration_error">Integration error</option><option value="manual">Manual reporting</option></select></label>
                       <label><span>Brand / scope</span><input value={accountDraft.brand} onChange={(event) => setAccountDraft((current) => ({ ...current, brand: event.target.value }))} placeholder="Company or Brand" /></label>
                       <label><span>Owner</span><input value={accountDraft.owner} onChange={(event) => setAccountDraft((current) => ({ ...current, owner: event.target.value }))} placeholder="Named owner" /></label>
-                      <button className="primary-button" type="submit" disabled={digitalSaving}>Add account</button>
+                      <button className="primary-button" type="submit" disabled={digitalSaving}>{editingAccountId === null ? 'Add account' : 'Update account'}</button>
+                      {editingAccountId !== null && (
+                        <button className="ghost-button" type="button" disabled={digitalSaving} onClick={() => {
+                          setEditingAccountId(null);
+                          setAccountDraft({ category: 'Social', platform: '', name: '', url: '', status: 'not_connected', brand: '', owner: '' });
+                        }}>Cancel edit</button>
+                      )}
                     </form>
                     <div className="digital-account-list">
-                      {(Array.isArray(digitalReach.accounts) ? digitalReach.accounts : []).length ? digitalReach.accounts.map((account) => (
+                      {filterAndSortDigitalRecords(digitalReach.accounts).length ? filterAndSortDigitalRecords(digitalReach.accounts).map((account) => (
                         <article className="digital-account-row" key={account.id}>
                           <div><strong>{account.name}</strong><span>{account.platform} · {account.category}</span></div>
                           <div><small>{account.brand || 'Company-wide'}</small><small>{account.owner || 'Owner not assigned'}</small></div>
                           <span className={`digital-status status-${account.status}`}>{account.status.replace(/_/g, ' ')}</span>
                           {(account.official_url || account.url) && <a href={isHttpUrl(account.official_url || account.url) ? (account.official_url || account.url) : '#'} target="_blank" rel="noreferrer">Open</a>}
+                          <button className="ghost-button compact" type="button" onClick={() => editDigitalAccount(account)} disabled={digitalSaving}>Edit</button>
                           <button className="ghost-button compact" type="button" onClick={() => removeDigitalAccount(account.id)} disabled={digitalSaving}>Remove</button>
                         </article>
                       )) : <EmptyState title="No digital accounts registered" description="Add the Company website, social accounts, analytics, commerce and support assets here." />}
@@ -976,6 +1027,20 @@ export default function CompanyDetailPage() {
                 {digitalSection !== 'dashboard' && digitalSection !== 'accounts' && (
                   <section className="panel">
                     <SectionHeader eyebrow="Digital command center" title={DIGITAL_SECTIONS.find(([key]) => key === digitalSection)?.[1]} />
+                    <div className="digital-reach-toolbar">
+                      <label>
+                        <span>Search</span>
+                        <input value={digitalSearch} onChange={(event) => setDigitalSearch(event.target.value)} placeholder="Search records" />
+                      </label>
+                      <label>
+                        <span>Sort</span>
+                        <select value={digitalSort} onChange={(event) => setDigitalSort(event.target.value)}>
+                          <option value="newest">Newest</option>
+                          <option value="oldest">Oldest</option>
+                          <option value="name">Name A-Z</option>
+                        </select>
+                      </label>
+                    </div>
                     {DIGITAL_WORKFLOW_FIELDS[digitalSection] ? (
                       <>
                         <p className="digital-reach-empty-note">Company-scoped records are validated and audited on save. External provider data is not fabricated or synchronized without an integration.</p>
@@ -1034,15 +1099,17 @@ export default function CompanyDetailPage() {
                             {editingOperationalIndex !== null && <button className="ghost-button" type="button" onClick={() => { setOperationalDraft({}); setEditingOperationalIndex(null); }}>Cancel edit</button>}
                           </div>
                         </form>
-                        {(Array.isArray(digitalReach[digitalSection]) ? digitalReach[digitalSection] : []).length ? (
+                        {filterAndSortDigitalRecords(digitalReach[digitalSection]).length ? (
                           <div className="digital-operational-list">
-                            {digitalReach[digitalSection].map((record, index) => (
-                              <article className="digital-operational-card" key={`${digitalSection}-${index}`}>
+                            {filterAndSortDigitalRecords(digitalReach[digitalSection]).map((record) => {
+                              const originalIndex = (digitalReach[digitalSection] || []).findIndex((item) => item.id === record.id);
+                              return (
+                              <article className="digital-operational-card" key={`${digitalSection}-${record.id ?? originalIndex}`}>
                                 <div className="digital-operational-card-header">
                                   <strong>{record.name || record.campaign || record.keyword || record.title || 'Digital Reach record'}</strong>
                                   <div>
-                                    <button className="ghost-button compact" type="button" onClick={() => editOperationalRecord(record, index)} disabled={digitalSaving}>Edit</button>
-                                    <button className="ghost-button compact" type="button" onClick={() => removeOperationalRecord(index)} disabled={digitalSaving}>Delete</button>
+                                    <button className="ghost-button compact" type="button" onClick={() => editOperationalRecord(record, originalIndex)} disabled={digitalSaving}>Edit</button>
+                                    <button className="ghost-button compact" type="button" onClick={() => removeOperationalRecord(originalIndex)} disabled={digitalSaving}>Delete</button>
                                   </div>
                                 </div>
                                 <dl>
@@ -1051,7 +1118,8 @@ export default function CompanyDetailPage() {
                                   ))}
                                 </dl>
                               </article>
-                            ))}
+                              );
+                            })}
                           </div>
                         ) : <EmptyState title="No records yet" description="Add the first record for this Digital Reach workflow." />}
                       </>
@@ -1068,9 +1136,9 @@ export default function CompanyDetailPage() {
                             <button className="ghost-button" type="button" disabled={digitalSaving} onClick={() => { setEditingNormalizedId(null); setRecordDraft('{}'); }}>Cancel edit</button>
                           )}
                         </form>
-                        {(Array.isArray(digitalRecords[digitalSection]) ? digitalRecords[digitalSection] : []).length > 0 ? (
+                        {filterAndSortDigitalRecords(digitalRecords[digitalSection]).length > 0 ? (
                           <div className="digital-record-preview">
-                            {digitalRecords[digitalSection].map((record) => (
+                            {filterAndSortDigitalRecords(digitalRecords[digitalSection]).map((record) => (
                               <article key={record.id} className="digital-operational-card">
                                 <div className="digital-operational-card-header">
                                   <strong>{record.name || record.title || record.platform || `Record ${record.id}`}</strong>

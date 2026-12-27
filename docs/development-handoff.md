@@ -90,6 +90,7 @@ npm audit --omit=dev
   **165 passed**.
 - WebAuthn and company suites: 67 tests passed.
 - Frontend tests: **11 passed**.
+- Complete backend suite: **568 passed**.
 - Frontend production build: passed, with existing ESLint/CSS-order warnings.
 - Frontend TypeScript check: passed.
 - Windows local frontend proxy: `/api` and local realtime paths proxy to
@@ -100,6 +101,9 @@ npm audit --omit=dev
 - Frontend dependency audit: 67 vulnerabilities reported (9 low, 13 moderate,
   41 high, 4 critical), including `xlsx`; breaking/major updates require
   separate dependency review.
+- Non-forced npm remediation reduced the frontend audit to 46 vulnerabilities
+  (9 low, 12 moderate, 24 high, 1 critical). The critical finding remains in
+  the legacy CRA toolchain; `npm audit fix --force` was not used.
 - Python dependency audit: `pip-audit` was installed but the audit process
   remained unconfirmed before the validation window ended.
 - Migration graph: blocked until the Mac migration file is supplied.

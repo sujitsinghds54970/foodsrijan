@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Company, User
+from app.models import Company, Department, User
 from app.services import company_service
 from app.services.rate_limit import record_rate_limited_attempt
 from app.utils.auth_system import auth_guard, require_super_admin
@@ -15,6 +15,7 @@ from app.schemas.ceo import CEOCreateRequest, CEOProfileUpdate, CEOTestLoginRequ
 from app.schemas.company import CompanyCreate, CompanyUpdate
 from app.schemas.login_credentials import LoginCredentialsUpdate
 from app.services.login_credentials import login_credentials, update_login_credentials
+from app.services.audit_service import write_ceo_audit
 
 
 router = APIRouter(prefix="/super-ceo/companies", tags=["Super CEO Companies"])
@@ -22,6 +23,13 @@ router = APIRouter(prefix="/super-ceo/companies", tags=["Super CEO Companies"])
 
 class DigitalReachPayload(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict, max_length=100)
+
+
+class DepartmentPayload(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    code: str | None = Field(default=None, min_length=1, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    is_active: bool = True
 
 
 def _company_or_404(db: Session, company_id: int, *, include_deleted: bool = False) -> Company:
@@ -360,3 +368,132 @@ def get_company_metrics(
     company = _company_or_404(db, company_id)
     metrics = company_service.company_metrics(db, company)
     return company_service.company_envelope({"metrics": metrics}, company)
+
+
+def _serialize_department(row: Department) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "company_id": row.company_id,
+        "name": row.name,
+        "code": row.code,
+        "description": row.description,
+        "is_active": bool(row.is_active),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+@router.get("/{company_id}/departments")
+def list_departments(
+    company_id: int,
+    search: str | None = Query(default=None, max_length=120),
+    active_only: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    query = db.query(Department).filter(Department.company_id == company.id)
+    if active_only:
+        query = query.filter(Department.is_active.is_(True))
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            Department.name.ilike(term)
+            | Department.code.ilike(term)
+            | Department.description.ilike(term)
+        )
+    rows = query.order_by(Department.name.asc(), Department.id.asc()).all()
+    return company_service.company_envelope(
+        {"departments": [_serialize_department(row) for row in rows], "total": len(rows)},
+        company,
+    )
+
+
+@router.post("/{company_id}/departments", status_code=201)
+def create_department(
+    company_id: int,
+    payload: DepartmentPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    existing = db.query(Department).filter(
+        Department.company_id == company.id,
+        Department.name.ilike(payload.name.strip()),
+    ).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="A department with this name already exists")
+    row = Department(company_id=company.id, **payload.model_dump(exclude_none=True))
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    write_ceo_audit(db, actor, request, "department.created", {
+        "company_id": company.id,
+        "department_id": row.id,
+        "department_name": row.name,
+    })
+    db.commit()
+    return company_service.company_envelope({"department": _serialize_department(row)}, company)
+
+
+@router.put("/{company_id}/departments/{department_id}")
+def update_department(
+    company_id: int,
+    department_id: int,
+    payload: DepartmentPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    row = db.query(Department).filter(
+        Department.id == department_id,
+        Department.company_id == company.id,
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Department not found")
+    duplicate = db.query(Department).filter(
+        Department.company_id == company.id,
+        Department.id != department_id,
+        Department.name.ilike(payload.name.strip()),
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=409, detail="A department with this name already exists")
+    before = _serialize_department(row)
+    for key, value in payload.model_dump(exclude_none=True).items():
+        setattr(row, key, value)
+    db.commit()
+    db.refresh(row)
+    write_ceo_audit(db, actor, request, "department.updated", {
+        "company_id": company.id,
+        "department_id": row.id,
+        "before": before,
+        "after": _serialize_department(row),
+    })
+    db.commit()
+    return company_service.company_envelope({"department": _serialize_department(row)}, company)
+
+
+@router.delete("/{company_id}/departments/{department_id}")
+def delete_department(
+    company_id: int,
+    department_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_super_admin),
+):
+    company = _company_or_404(db, company_id)
+    row = db.query(Department).filter(
+        Department.id == department_id,
+        Department.company_id == company.id,
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Department not found")
+    db.delete(row)
+    db.commit()
+    write_ceo_audit(db, actor, request, "department.deleted", {
+        "company_id": company.id,
+        "department_id": department_id,
+    })
+    db.commit()
+    return company_service.company_envelope({"deleted": True, "department_id": department_id}, company)

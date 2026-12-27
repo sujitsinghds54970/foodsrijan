@@ -71,6 +71,16 @@ export interface CompanyAuditEvent {
   request_meta?: Record<string, unknown>;
 }
 
+export interface DepartmentRecord {
+  id: number;
+  company_id: number;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  is_active: boolean;
+  created_at?: string | null;
+}
+
 export interface ApiEnvelope<T> {
   data: T;
   meta?: Record<string, unknown>;
@@ -177,6 +187,15 @@ export const companyManagementApi = {
   get: async (companyId: number) =>
     (await api.get<ApiEnvelope<CompanyDetailData>>(`${companiesPath}/${companyId}`)).data,
 
+  departments: async (companyId: number, params?: { search?: string; active_only?: boolean }) =>
+    (await api.get<ApiEnvelope<{ departments: DepartmentRecord[]; total: number }>>(`${companiesPath}/${companyId}/departments`, { params })).data,
+  createDepartment: async (companyId: number, data: { name: string; code?: string | null; description?: string | null; is_active: boolean }) =>
+    (await api.post<ApiEnvelope<{ department: DepartmentRecord }>>(`${companiesPath}/${companyId}/departments`, data)).data,
+  updateDepartment: async (companyId: number, departmentId: number, data: { name: string; code?: string | null; description?: string | null; is_active: boolean }) =>
+    (await api.put<ApiEnvelope<{ department: DepartmentRecord }>>(`${companiesPath}/${companyId}/departments/${departmentId}`, data)).data,
+  deleteDepartment: async (companyId: number, departmentId: number) =>
+    (await api.delete<ApiEnvelope<{ deleted: boolean; department_id: number }>>(`${companiesPath}/${companyId}/departments/${departmentId}`)).data,
+
   create: async (payload: CompanyPayload) =>
     (await api.post<ApiEnvelope<CompanyMutationData>>(companiesPath, payload)).data,
 
@@ -222,6 +241,8 @@ export const companyManagementApi = {
     (await api.post<ApiEnvelope<{ account: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/accounts`, { data })).data,
   deleteDigitalReachAccount: async (companyId: number, accountId: number) =>
     (await api.delete<ApiEnvelope<{ deleted: boolean }>>(`${companiesPath}/${companyId}/digital-reach/accounts/${accountId}`)).data,
+  updateDigitalReachAccount: async (companyId: number, accountId: number, data: DigitalReachRecord) =>
+    (await api.put<ApiEnvelope<{ account: DigitalReachRecord }>>(`${companiesPath}/${companyId}/digital-reach/accounts/${accountId}`, { data })).data,
   digitalReachSection: async (companyId: number, section: 'team' | 'campaigns' | 'content' | 'metrics' | 'reviews' | 'websites' | 'approvals') =>
     (await api.get<ApiEnvelope<Record<string, DigitalReachRecord[] & { total?: number }>>>(`${companiesPath}/${companyId}/digital-reach/${section}`)).data,
   digitalReachWorkflowSection: async (companyId: number, section: DigitalReachWorkflowSection) =>

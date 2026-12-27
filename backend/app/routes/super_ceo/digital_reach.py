@@ -24,11 +24,19 @@ from app.models import (
     User,
 )
 from app.schemas.digital_reach import (
+    DigitalAccountInput,
     DigitalBudgetInput,
+    DigitalApprovalInput,
+    DigitalCampaignInput,
     DigitalCompetitorInput,
+    DigitalContentInput,
+    DigitalMetricInput,
     DigitalPropertyInput,
+    DigitalReviewInput,
     DigitalSeoInput,
     DigitalStrategyInput,
+    DigitalTeamInput,
+    DigitalWebsiteInput,
 )
 from app.services.company_service import company_envelope
 from app.services.audit_service import write_ceo_audit
@@ -57,6 +65,30 @@ WORKFLOW_SINGULARS = {
     "strategy": "initiative",
 }
 MAX_WORKFLOW_RECORDS = 500
+
+NORMALIZED_INPUTS = {
+    "accounts": DigitalAccountInput,
+    "team": DigitalTeamInput,
+    "campaigns": DigitalCampaignInput,
+    "content": DigitalContentInput,
+    "metrics": DigitalMetricInput,
+    "reviews": DigitalReviewInput,
+    "websites": DigitalWebsiteInput,
+    "approvals": DigitalApprovalInput,
+}
+
+
+def _validated_normalized_record(section: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    input_model = NORMALIZED_INPUTS.get(section)
+    if input_model is None:
+        raise HTTPException(404, "Digital Reach normalized section not found")
+    try:
+        return input_model.model_validate(data).model_dump(mode="json", exclude_none=True)
+    except PydanticValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=error.errors(include_context=False, include_input=False, include_url=False),
+        ) from error
 
 
 def _company(db: Session, company_id: int, *, for_update: bool = False) -> Company:
@@ -109,7 +141,7 @@ def _crud(
     *,
     section: str,
 ):
-    data = payload.data
+    data = _validated_normalized_record(section, payload.data) if section in NORMALIZED_INPUTS else dict(payload.data)
     _validate_scope(db, company, data)
     data["company_id"] = company.id
     if model is DigitalWebsite:
@@ -158,10 +190,19 @@ def _update_normalized(
     row = db.query(model).filter(model.id == record_id, model.company_id == company.id).first()
     if not row:
         raise HTTPException(404, f"Digital Reach {section[:-1] if section.endswith('s') else section} not found")
-    _validate_scope(db, company, payload.data)
-    before = _serialize(row)
-    data = dict(payload.data)
+    serialized = _serialize(row)
+    allowed = set(NORMALIZED_INPUTS[section].model_fields)
+    merged = {
+        key: serialized.get(key)
+        for key in allowed
+        if key in serialized and serialized.get(key) is not None
+    }
+    merged.update(payload.data)
+    merged.pop("company_id", None)
+    data = _validated_normalized_record(section, merged)
     data.pop("company_id", None)
+    _validate_scope(db, company, data)
+    before = _serialize(row)
     for key in ("budget_amount", "actual_spend", "attributable_revenue", "rating"):
         if key in data and data[key] is not None:
             data[key] = Decimal(str(data[key]))
@@ -467,9 +508,20 @@ def update_account(company_id: int, record_id: int, payload: RecordPayload, requ
     row = db.query(DigitalAsset).filter(DigitalAsset.id == record_id, DigitalAsset.company_id == company.id).first()
     if not row:
         raise HTTPException(404, "Digital account not found")
-    _validate_scope(db, company, payload.data)
+    serialized = _serialize(row)
+    allowed = set(DigitalAccountInput.model_fields)
+    merged = {
+        key: serialized.get(key)
+        for key in allowed
+        if key in serialized and serialized.get(key) is not None
+    }
+    merged.update(payload.data)
+    merged.pop("company_id", None)
+    data = _validated_normalized_record("accounts", merged)
+    data.pop("company_id", None)
+    _validate_scope(db, company, data)
     before = _serialize(row)
-    for key, value in payload.data.items():
+    for key, value in data.items():
         if key in ("company_id",):
             continue
         if hasattr(row, key):

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from jose import JWTError
+from jwt import InvalidTokenError as JWTError
 import uvicorn
 import os
 from datetime import datetime, timezone

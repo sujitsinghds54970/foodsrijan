@@ -9,7 +9,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError as JWTError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from webauthn import (
@@ -222,7 +223,7 @@ def _biometric_challenge_user(db: Session, temporary_token: str) -> User:
             SECRET_KEY,
             algorithms=[ALGORITHM],
             audience=WEBAUTHN_CHALLENGE_AUDIENCE,
-            options={"require_exp": True, "require_iat": True},
+            options={"require": ["exp", "iat"]},
         )
     except JWTError as error:
         raise HTTPException(status_code=401, detail="Biometric challenge is invalid or expired") from error

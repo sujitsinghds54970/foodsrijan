@@ -1,7 +1,8 @@
 from fastapi import FastAPI, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, OAuth2PasswordRequestForm
 from fastapi.middleware.cors import CORSMiddleware
-from jose import jwt, JWTError
+import jwt
+from jwt import InvalidTokenError as JWTError
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
@@ -89,7 +90,7 @@ def decode_access_token(token: str) -> dict:
         token,
         SECRET_KEY,
         algorithms=[ALGORITHM],
-        options={"verify_aud": False, "require_exp": True},
+        options={"verify_aud": False, "require": ["exp"]},
     )
     token_type = payload.get("token_type") or payload.get("type") or "access"
     if token_type != "access":

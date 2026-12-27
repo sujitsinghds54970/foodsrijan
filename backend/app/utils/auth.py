@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError as JWTError
 from passlib.context import CryptContext
 from app.utils.auth_system import ACCESS_TOKEN_AUDIENCE, ALGORITHM, SECRET_KEY
 

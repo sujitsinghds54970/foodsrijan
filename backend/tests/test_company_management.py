@@ -681,6 +681,50 @@ def test_normalized_digital_account_crud_and_company_tenant_isolation(test_conte
     assert db.query(DigitalAsset).filter(DigitalAsset.id == account_id).first() is None
 
 
+def test_company_department_crud_is_scoped_audited_and_duplicate_safe(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Departments One").json()["data"]["company"]["id"]
+    other_company_id = create_company(client, name="Departments Two").json()["data"]["company"]["id"]
+
+    created = client.post(
+        f"/api/super-ceo/companies/{company_id}/departments",
+        json={"name": "Kitchen", "code": "KIT", "description": "Food operations", "is_active": True},
+    )
+    assert created.status_code == 201, created.text
+    department_id = created.json()["data"]["department"]["id"]
+
+    duplicate = client.post(
+        f"/api/super-ceo/companies/{company_id}/departments",
+        json={"name": "kitchen", "code": "KIT2", "description": "Duplicate", "is_active": True},
+    )
+    assert duplicate.status_code == 409
+
+    listing = client.get(f"/api/super-ceo/companies/{company_id}/departments", params={"search": "kit", "active_only": True})
+    assert listing.status_code == 200
+    assert listing.json()["data"]["total"] == 1
+
+    updated = client.put(
+        f"/api/super-ceo/companies/{company_id}/departments/{department_id}",
+        json={"name": "Kitchen Operations", "code": "KO", "description": "Updated", "is_active": False},
+    )
+    assert updated.status_code == 200, updated.text
+    row = db.query(Department).filter(Department.id == department_id).one()
+    assert row.company_id == company_id
+    assert row.name == "Kitchen Operations"
+    assert row.is_active is False
+
+    wrong_company = client.delete(f"/api/super-ceo/companies/{other_company_id}/departments/{department_id}")
+    assert wrong_company.status_code == 404
+
+    removed = client.delete(f"/api/super-ceo/companies/{company_id}/departments/{department_id}")
+    assert removed.status_code == 200
+    assert db.query(Department).filter(Department.id == department_id).first() is None
+
+    audit = client.get(f"/api/super-ceo/companies/{company_id}/audit", params={"action": "department.updated"})
+    assert audit.status_code == 200
+    assert audit.json()["data"]["total"] == 1
+
+
 def test_normalized_digital_reach_sections_support_update_delete_and_cross_tenant_scope(test_context):
     client, db, _ = test_context
     company_id = create_company(client, name="Normalized Reach").json()["data"]["company"]["id"]
