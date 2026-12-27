@@ -14,6 +14,7 @@ import toast from 'react-hot-toast'
 import QRCode from 'react-qr-code'
 
 import { useAuth } from '../../contexts/AuthContext'
+import { apiBaseUrl } from '../../env'
 import BranchPaymentsDashboard from './BranchPaymentsDashboard'
 
 type DirectorTab = 'profile' | 'staff' | 'attendance' | 'leave' | 'orders' | 'payments'
@@ -155,7 +156,7 @@ export default function DirectorProfileModule() {
   const directorIdBackRef = useRef<HTMLDivElement | null>(null)
 
   const API_BASE =
-    process.env.REACT_APP_API_BASE_URL ||
+    apiBaseUrl ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
       ? window.location.origin
       : window.location.origin)

@@ -5,17 +5,15 @@ import { WorkspaceProvider } from './context/WorkspaceContext';
 import { Toaster } from 'react-hot-toast';
 import './App.css';
 
-// Lazy load components
 const MainPage = React.lazy(() => import('./pages/index'));
 
-// Loading component
 const LoadingSpinner = () => (
   <div style={{
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
     height: '100vh',
-    fontSize: '1.5rem'
+    fontSize: '1.5rem',
   }}>
     Loading...
   </div>

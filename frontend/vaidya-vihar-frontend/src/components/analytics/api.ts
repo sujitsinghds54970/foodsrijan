@@ -2,7 +2,9 @@ import axios from 'axios'
 
 import { DashboardResponse, ForecastResponse, TopReferrersResponse, TrendsResponse } from './types'
 
-const API_BASE = process.env.REACT_APP_API_BASE_URL || window.location.origin
+const API_BASE = (typeof import.meta !== 'undefined'
+  ? (import.meta as unknown as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL
+  : undefined) || window.location.origin
 
 function authHeader(token?: string) {
   return token ? { Authorization: `Bearer ${token}` } : {}

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import axios from 'axios'
+import { apiBaseUrl } from '../../env'
 import toast from 'react-hot-toast'
 import { useDropzone } from 'react-dropzone'
 import html2canvas from 'html2canvas'
@@ -122,7 +123,7 @@ export default function BranchDirectorOverviewDashboard({
   const [overviewLoadError, setOverviewLoadError] = useState(false)
 
   const rawApiBase =
-    process.env.REACT_APP_API_BASE_URL ||
+    apiBaseUrl ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
       ? window.location.origin
       : window.location.origin)

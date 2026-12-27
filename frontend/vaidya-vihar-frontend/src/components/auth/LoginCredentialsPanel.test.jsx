@@ -4,9 +4,11 @@ import { Simulate } from 'react-dom/test-utils';
 import api from '../../services/api';
 import LoginCredentialsPanel from './LoginCredentialsPanel';
 
-jest.mock('../../services/api', () => ({ get: jest.fn(), patch: jest.fn() }));
-jest.mock('react-hot-toast', () => ({ success: jest.fn(), error: jest.fn() }));
-jest.mock('../../services/companyManagementApi', () => ({
+vi.mock('../../services/api', () => ({
+  default: { get: vi.fn(), patch: vi.fn() },
+}));
+vi.mock('react-hot-toast', () => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('../../services/companyManagementApi', () => ({
   apiErrorMessage: (_error, fallback) => fallback,
 }));
 
@@ -16,10 +18,10 @@ let root;
 let container;
 
 beforeEach(async () => {
-  jest.useFakeTimers();
-  jest.clearAllMocks();
+  vi.useFakeTimers();
+  vi.clearAllMocks();
   window.IS_REACT_ACT_ENVIRONMENT = true;
-  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   api.get.mockResolvedValue({ data: { data: { login } } });
   api.patch.mockResolvedValue({ data: { data: {
     login: { ...login, username: 'new_login', force_password_change: true },
@@ -34,8 +36,8 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  jest.useRealTimers();
-  jest.restoreAllMocks();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const button = (text) => Array.from(container.querySelectorAll('button')).find((node) => node.textContent === text);
@@ -54,7 +56,7 @@ test('shows current username but never pretends to reveal an existing password',
 
 test('refreshes current login details within five seconds', async () => {
   api.get.mockResolvedValue({ data: { data: { login: { ...login, username: 'changed_elsewhere' } } } });
-  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => { vi.advanceTimersByTime(5000); });
   expect(container.textContent).toContain('changed_elsewhere');
 });
 

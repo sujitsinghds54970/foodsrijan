@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import BankPaymentSettings from '../branch-director/BankPaymentSettings'
 import BranchDirectorOverviewDashboard from '../overview/BranchDirectorOverviewDashboard'
+import { apiBaseUrl } from '../../env'
 
 interface Branch {
   id: number
@@ -123,7 +124,7 @@ export default function BranchManagement() {
   const [deleting, setDeleting] = useState(false)
   const lastErrorTimeRef = useRef(0)
   const API_BASE =
-    process.env.REACT_APP_API_BASE_URL ||
+    apiBaseUrl ||
     ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
       ? window.location.origin
       : window.location.origin)

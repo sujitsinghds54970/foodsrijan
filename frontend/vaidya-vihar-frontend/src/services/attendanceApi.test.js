@@ -1,16 +1,15 @@
 import api from './api';
 import { attendanceApi, localDate, monthBounds } from './attendanceApi';
 
-jest.mock('./api', () => ({
-  get: jest.fn(),
-  post: jest.fn(),
+vi.mock('./api', () => ({
+  default: { get: vi.fn(), post: vi.fn() },
 }));
 
 const get = api.get;
 const post = api.post;
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   get.mockResolvedValue({ data: { data: { records: [] } } });
   post.mockResolvedValue({ data: { data: { id: 1 } } });
 });

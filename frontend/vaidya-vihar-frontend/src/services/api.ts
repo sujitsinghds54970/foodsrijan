@@ -1,5 +1,6 @@
 import axios, { AxiosHeaders } from 'axios';
 import toast from 'react-hot-toast';
+import { isDevelopment } from '../env';
 
 const API_BASE = window.location.origin;
 
@@ -77,7 +78,7 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (process.env.NODE_ENV === 'development') {
+    if (isDevelopment) {
       const config = error.config;
       console.error('[API RESPONSE ERROR]', {
         status: error.response?.status ?? null,

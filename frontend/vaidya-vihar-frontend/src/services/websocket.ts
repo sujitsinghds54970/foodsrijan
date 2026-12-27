@@ -5,7 +5,9 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 const getWebSocketUrl = () => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
-  return process.env.REACT_APP_WS_URL || `${protocol}//${host}`;
+  return (typeof import.meta !== 'undefined'
+    ? (import.meta as unknown as { env?: { VITE_WS_URL?: string } }).env?.VITE_WS_URL
+    : undefined) || `${protocol}//${host}`;
 };
 
 const SOCKET_URL = getWebSocketUrl();

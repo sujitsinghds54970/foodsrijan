@@ -10,6 +10,7 @@ import SuperCEOWorkspace from './SuperCEO/layout/SuperCEOWorkspace'
 import SuperCEOAccessGuard from './SuperCEO/layout/SuperCEOAccessGuard'
 import { isManagerRole } from '../services/managerApi'
 import { isStaffRole } from '../services/staffApi'
+import { isDevelopment } from '../env'
 
 const OverviewPage = React.lazy(() => import('./SuperCEO/command/OverviewPage'))
 const StrategyPage = React.lazy(() => import('./SuperCEO/command/StrategyPage'))
@@ -247,7 +248,7 @@ export default function Home() {
               )}
             />
             <Route path="system/parent-company/:companyTab?" element={<ParentCompanyPage />} />
-            {process.env.NODE_ENV === 'development' && <Route path="system/icon-preview" element={<IconPreviewPage />} />}
+            {isDevelopment && <Route path="system/icon-preview" element={<IconPreviewPage />} />}
             <Route path="*" element={<Navigate to="/super-ceo/overview" replace />} />
           </Route>
         </Routes>

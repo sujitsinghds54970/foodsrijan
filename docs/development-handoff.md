@@ -86,38 +86,34 @@ Run from `frontend/vaidya-vihar-frontend`:
 
 ```powershell
 & 'C:\\Program Files\\nodejs\\npm.cmd' run build
-& 'C:\\Program Files\\nodejs\\npm.cmd' run test -- --watchAll=false
-npx tsc --noEmit
-npm audit --omit=dev
+& 'C:\\Program Files\\nodejs\\npm.cmd' test
+& 'C:\\Program Files\\nodejs\\npm.cmd' exec tsc -- --noEmit
+& 'C:\\Program Files\\nodejs\\npm.cmd' audit --omit=dev
 ```
 
 ## Actual validation snapshot
 
-- Complete backend suite: **566 passed**.
-- Affected staff, managed-attendance, and derived-metrics suites:
-  **165 passed**.
-- WebAuthn and company suites: 67 tests passed.
-- Frontend tests: **11 passed**.
-- Complete backend suite: **568 passed**.
+- Complete backend suite: **569 passed**.
 - Talent & HR focused company suite: **57 passed**.
 - Frontend tests: **11 passed**.
-- Frontend production build: passed, with existing ESLint/CSS-order warnings.
-  The latest retry stalled in CRA optimization and was stopped; TypeScript
-  and frontend tests completed successfully.
 - Frontend TypeScript check: passed.
-- Windows local frontend proxy: `/api` and local realtime paths proxy to
-  `127.0.0.1:8000`.
+- Vite production build: passed in 7.28 seconds.
+- Vitest: 2 test files, 11 tests passed.
+- Frontend migrated from CRA to Vite; React Router 7.18.8, Vitest 5.1.2,
+  Vite 8.4.6, and Tailwind 4 Vite integration are in use.
+- Frontend npm audit: **0 vulnerabilities**.
+- Windows local Vite proxy: `/api` and `/uploads` proxy to
+  `127.0.0.1:8001`; unrelated services on port 8000 are not used.
 - PostgreSQL 17.6 isolated loopback cluster: SQLAlchemy and psycopg connected
   successfully; application role is not a superuser and has `pg_catalog`
   /`pg_type` access.
-- Frontend dependency audit: 67 vulnerabilities reported (9 low, 13 moderate,
-  41 high, 4 critical), including `xlsx`; breaking/major updates require
-  separate dependency review.
-- Non-forced npm remediation reduced the frontend audit to 46 vulnerabilities
-  (9 low, 12 moderate, 24 high, 1 critical). The critical finding remains in
-  the legacy CRA toolchain; `npm audit fix --force` was not used.
-- Python dependency audit: `pip-audit` was installed but the audit process
-  remained unconfirmed before the validation window ended.
+- Browser acceptance: synthetic Super CEO login passed; Departments create,
+  edit, inactive status, duplicate prevention, delete, refresh, and 375/768/
+  1280/1440 viewport overflow checks passed. Talent & HR loaded real persisted
+  data and empty states. Digital Reach property create/delete passed on Vite.
+- Python requirements audit could not complete because `dlib` build dependency
+  resolution for `cmake` failed. An installed-environment audit was also
+  network-blocked by PyPI timeout. No backend audit result is claimed.
 - Migration graph: blocked until the Mac migration file is supplied.
 - Browser viewport testing: authenticated Digital Reach page passed at 375px,
   768px, 1280px, and 1440px; property create/edit/delete passed at 1280px.

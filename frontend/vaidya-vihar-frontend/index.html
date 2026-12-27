@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#E85D3A" />
+    <meta name="description" content="FoodSrijan Group - Food business management platform" />
+    <link rel="apple-touch-icon" href="/logo192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>FoodSrijan Group | Food Business Management</title>
+    <script>
+      window.process = window.process || {
+        env: {
+          NODE_ENV: 'production',
+          REACT_APP_API_BASE_URL: '',
+          REACT_APP_API_HEALTH_URL: '',
+          REACT_APP_WS_URL: ''
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/index.jsx"></script>
+  </body>
+</html>

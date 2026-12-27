@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import axios from 'axios'
+import { apiBaseUrl } from '../../env'
 import {
   Cell,
   CartesianGrid,
@@ -293,7 +294,7 @@ const SEVERITY_STYLE: Record<string, string> = {
 }
 
 const API_BASE =
-  process.env.REACT_APP_API_BASE_URL ||
+  apiBaseUrl ||
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
     ? window.location.origin
     : window.location.origin)
