@@ -81,6 +81,26 @@ export interface DepartmentRecord {
   created_at?: string | null;
 }
 
+export interface TalentEmployee {
+  id: number;
+  employee_code?: string | null;
+  staff_employee_id?: string | null;
+  name: string;
+  username: string;
+  email: string;
+  designation?: string | null;
+  employment_type?: string | null;
+  joining_date?: string | null;
+  probation_end_date?: string | null;
+  is_active: boolean;
+  company?: { id: number; name: string } | null;
+  brand?: { id: number; name: string } | null;
+  branch?: { id: number; name: string } | null;
+  department?: string | null;
+  manager?: { id: number; name: string } | null;
+  profile_status?: string | null;
+}
+
 export interface ApiEnvelope<T> {
   data: T;
   meta?: Record<string, unknown>;
@@ -172,6 +192,29 @@ export interface CompanyCEOInput {
 const companiesPath = '/api/super-ceo/companies';
 
 export const companyManagementApi = {
+  talentSummary: async (params?: { company_id?: number; brand_id?: number; branch_id?: number }) =>
+    (await api.get<ApiEnvelope<{
+      total_workforce: number;
+      active_employees: number;
+      inactive_employees: number;
+      departments: Array<{ name: string; count: number }>;
+      pending_leave_approvals: number;
+      attendance_exceptions: number;
+      payroll_summary: { available: boolean; reason: string };
+    }>>('/api/super-ceo/talent/summary', { params })).data,
+  talentEmployees: async (params: {
+    company_id?: number;
+    brand_id?: number;
+    branch_id?: number;
+    department?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }) =>
+    (await api.get<ApiEnvelope<{
+      employees: TalentEmployee[];
+      pagination: { page: number; page_size: number; total: number };
+    }>>('/api/super-ceo/talent/employees', { params })).data,
   list: async (params: {
     page: number;
     page_size: number;

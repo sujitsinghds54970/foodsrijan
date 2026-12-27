@@ -53,6 +53,14 @@ metrics, reviews, websites, and approvals support company-scoped list/create,
 update/delete, and audit operations where applicable. No external provider
 results or publication success are fabricated.
 
+## Talent & HR
+
+The Super CEO personnel registry uses persisted `User` and `StaffProfile`
+records with company, brand, branch, department, and manager assignments.
+Payroll figures are not exposed unless an authorized payroll scope is defined.
+Legacy CEO People endpoints no longer emit fabricated health, retention,
+engagement, compensation, demographic, or what-if values.
+
 ## Security status
 
 - WebSocket access tokens are sent only in the first authenticated WebSocket
@@ -91,7 +99,11 @@ npm audit --omit=dev
 - WebAuthn and company suites: 67 tests passed.
 - Frontend tests: **11 passed**.
 - Complete backend suite: **568 passed**.
+- Talent & HR focused company suite: **57 passed**.
+- Frontend tests: **11 passed**.
 - Frontend production build: passed, with existing ESLint/CSS-order warnings.
+  The latest retry stalled in CRA optimization and was stopped; TypeScript
+  and frontend tests completed successfully.
 - Frontend TypeScript check: passed.
 - Windows local frontend proxy: `/api` and local realtime paths proxy to
   `127.0.0.1:8000`.

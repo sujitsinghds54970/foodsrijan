@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from fastapi import HTTPException
@@ -38,6 +38,8 @@ from app.models import (
 from app.models.company_structure import role_permissions
 from app.models.authority import RoleAssignment
 from app.models.ceo import CeoAuditLog
+from app.models.hr import StaffProfile
+from app.models.hr import DirectorStaffStatus
 from app.models.doctor_portal import Order
 from app.models.webauthn import WebAuthnChallenge, WebAuthnCredential
 from app.routes.super_ceo.companies import router
@@ -56,6 +58,7 @@ def test_context():
     tables = [
         Company.__table__,
         Department.__table__,
+        StaffProfile.__table__,
         Brand.__table__,
         Branch.__table__,
         User.__table__,
@@ -679,6 +682,87 @@ def test_normalized_digital_account_crud_and_company_tenant_isolation(test_conte
     )
     assert removed.status_code == 200
     assert db.query(DigitalAsset).filter(DigitalAsset.id == account_id).first() is None
+
+
+def test_talent_registry_returns_real_staff_and_rejects_wrong_scope(test_context):
+    client, db, _ = test_context
+    company_id = create_company(client, name="Talent One").json()["data"]["company"]["id"]
+    other_company_id = create_company(client, name="Talent Two").json()["data"]["company"]["id"]
+
+    company = db.query(Company).filter(Company.id == company_id).one()
+    other_company = db.query(Company).filter(Company.id == other_company_id).one()
+    branch = Branch(
+        company_id=company.id,
+        name="Talent Branch",
+        location="Pune",
+        address="Synthetic",
+        city="Pune",
+        state="Maharashtra",
+        pincode="411001",
+        phone="9876543210",
+        email="talent@example.test",
+        branch_code="TALENT-1",
+        code="TALENT-1",
+        is_active=True,
+    )
+    db.add(branch)
+    db.flush()
+
+    department = Department(company_id=company.id, name="Kitchen", code="KIT", is_active=True)
+    db.add(department)
+    db.flush()
+
+    employee = User(
+        username="synthetic_employee",
+        email="synthetic.employee@example.test",
+        hashed_password=auth_guard.hash_password("Synthetic9!"),
+        role="staff",
+        is_staff=True,
+        is_active=True,
+        company_id=company.id,
+        current_company_id=company.id,
+        branch_id=branch.id,
+        employee_code="EMP-001",
+        staff_role="Chef",
+        employment_type="full_time",
+        joining_date=date(2026, 1, 10),
+        first_name="Synthetic",
+        last_name="Employee",
+        phone="+919876543210",
+    )
+    db.add(employee)
+    db.flush()
+    db.add(StaffProfile(
+        user_id=employee.id,
+        branch_id=branch.id,
+        created_by=1,
+        staff_employee_id="TALENT-EMP-001",
+        department="Kitchen",
+        status=DirectorStaffStatus.ACTIVE,
+    ))
+    db.commit()
+
+    summary = client.get("/api/super-ceo/talent/summary", params={"company_id": company_id})
+    assert summary.status_code == 200
+    assert summary.json()["data"]["total_workforce"] == 1
+    assert summary.json()["data"]["active_employees"] == 1
+    assert summary.json()["data"]["departments"] == [{"name": "Kitchen", "count": 1}]
+
+    listing = client.get(
+        "/api/super-ceo/talent/employees",
+        params={"company_id": company_id, "department": "Kitchen", "search": "Synthetic"},
+    )
+    assert listing.status_code == 200
+    employee_row = listing.json()["data"]["employees"][0]
+    assert employee_row["id"] == employee.id
+    assert employee_row["department"] == "Kitchen"
+    assert employee_row["branch"]["id"] == branch.id
+
+    wrong_scope = client.get(
+        "/api/super-ceo/talent/employees",
+        params={"company_id": other_company_id, "branch_id": branch.id},
+    )
+    assert wrong_scope.status_code == 422
 
 
 def test_company_department_crud_is_scoped_audited_and_duplicate_safe(test_context):

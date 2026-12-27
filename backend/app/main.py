@@ -61,6 +61,7 @@ from app.routes.super_ceo.companies import router as super_ceo_companies_router
 from app.routes.super_ceo.profile import router as super_ceo_profile_router
 from app.routes.super_ceo.parent_company import router as super_ceo_parent_company_router
 from app.routes.super_ceo.digital_reach import router as super_ceo_digital_reach_router
+from app.routes.super_ceo.talent import router as super_ceo_talent_router
 from app.routes.uploads import router as uploads_router
 from app.routes.company_ceo import router as company_ceo_router
 from app.routes.company_ceo.outlets import router as company_ceo_outlets_router
@@ -460,6 +461,7 @@ app.include_router(super_ceo_companies_router, prefix="/api")
 app.include_router(super_ceo_profile_router, prefix="/api")
 app.include_router(super_ceo_parent_company_router, prefix="/api")
 app.include_router(super_ceo_digital_reach_router, prefix="/api")
+app.include_router(super_ceo_talent_router, prefix="/api")
 app.include_router(uploads_router, prefix="/api")
 app.include_router(company_ceo_router, prefix="/api")
 app.include_router(company_ceo_outlets_router, prefix="/api")
